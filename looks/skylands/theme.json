@@ -1,0 +1,11 @@
+{
+ "name": "Skylands",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "255,236,205",
+ "widgets": "none",
+ "rain": false,
+ "order": 10,
+ "credit": "Made for BlockDeck."
+}

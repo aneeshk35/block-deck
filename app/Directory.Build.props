@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- The programs shouldn't carry the folder they were built in. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/blockdeck/</PathMap>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,11 @@
+{
+ "name": "Aurora Village",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "125,255,196",
+ "widgets": "blockdeck",
+ "rain": false,
+ "order": 8,
+ "credit": "Made for BlockDeck."
+}

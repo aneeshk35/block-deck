@@ -1,0 +1,11 @@
+{
+ "name": "Manhattan Night",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "255,214,160",
+ "widgets": "clean",
+ "rain": false,
+ "order": 7,
+ "credit": "Made for BlockDeck. Building shapes from the 3-D Building Model of the City of New York (2014 survey); newer towers, windows and lights are approximations."
+}

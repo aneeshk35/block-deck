@@ -1,0 +1,19 @@
+{
+ "name": "Autumn Valley",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "255,178,96",
+ "widgets": "clean",
+ "rain": false,
+ "order": 17,
+ "photo": {
+  "title": "21-224-5054 NNP Synevyr RB 18.jpg",
+  "artist": "Rbrechko",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:21-224-5054_NNP_Synevyr_RB_18.jpg",
+  "w": 3840,
+  "h": 2560
+ },
+ "credit": "Photo: 21-224-5054 NNP Synevyr RB 18.jpg by Rbrechko, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:21-224-5054_NNP_Synevyr_RB_18.jpg Changed: cropped, layered by depth, made into a moving scene."
+}

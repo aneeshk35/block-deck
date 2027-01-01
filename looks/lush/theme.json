@@ -1,0 +1,11 @@
+{
+ "name": "Lush Cave",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "255,214,130",
+ "widgets": "blockdeck",
+ "rain": false,
+ "order": 12,
+ "credit": "Made for BlockDeck."
+}

@@ -1,0 +1,11 @@
+{
+ "name": "Sakura Lake",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "255,214,232",
+ "widgets": "blockdeck",
+ "rain": false,
+ "order": 9,
+ "credit": "Made for BlockDeck."
+}

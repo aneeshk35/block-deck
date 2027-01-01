@@ -1,0 +1,19 @@
+{
+ "name": "Rainy Forest",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Rain",
+ "accent": "176,226,170",
+ "widgets": "clean",
+ "rain": true,
+ "order": 2,
+ "photo": {
+  "title": "Foggy Fanal forest in Seixal, Porto Moniz, Madeira, 2023 May.jpg",
+  "artist": "Ximonic (Simo Räsänen)",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Foggy_Fanal_forest_in_Seixal,_Porto_Moniz,_Madeira,_2023_May.jpg",
+  "w": 3840,
+  "h": 2560
+ },
+ "credit": "Photo: Foggy Fanal forest in Seixal, Porto Moniz, Madeira, 2023 May.jpg by Ximonic (Simo Räsänen), CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Foggy_Fanal_forest_in_Seixal,_Porto_Moniz,_Madeira,_2023_May.jpg The photo is not altered."
+}

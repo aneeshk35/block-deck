@@ -1,0 +1,10 @@
+bin/
+obj/
+out/
+dist/
+__pycache__/
+*.bdl
+*.pyc
+looks/*/wallpaper.*
+looks/*/t[0-7].*
+live/*.exe

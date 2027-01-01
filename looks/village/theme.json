@@ -1,0 +1,11 @@
+{
+ "name": "Christmas Village",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "255,206,138",
+ "widgets": "blockdeck",
+ "rain": false,
+ "order": 1,
+ "credit": "Made for BlockDeck."
+}

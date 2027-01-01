@@ -1,0 +1,19 @@
+{
+ "name": "Stormy Lake",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Rain",
+ "accent": "150,208,232",
+ "widgets": "clean",
+ "rain": true,
+ "order": 15,
+ "photo": {
+  "title": "Almsee Nordbucht-4224.jpg",
+  "artist": "Isiwal",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Almsee_Nordbucht-4224.jpg",
+  "w": 3840,
+  "h": 2560
+ },
+ "credit": "Photo: Almsee Nordbucht-4224.jpg by Isiwal, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Almsee_Nordbucht-4224.jpg Changed: cropped, layered by depth, relit, made into a moving scene."
+}

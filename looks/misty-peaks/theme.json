@@ -1,0 +1,19 @@
+{
+ "name": "Misty Peaks",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "255,196,170",
+ "widgets": "none",
+ "rain": false,
+ "order": 16,
+ "photo": {
+  "title": "Watzmann (Stanggaß).jpg",
+  "artist": "Jörg Braukmann",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Watzmann_(Stangga%C3%9F).jpg",
+  "w": 3840,
+  "h": 2179
+ },
+ "credit": "Photo: Watzmann (Stanggaß).jpg by Jörg Braukmann, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Watzmann_(Stangga%C3%9F).jpg Changed: cropped, layered by depth, made into a moving scene."
+}

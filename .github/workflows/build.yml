@@ -1,0 +1,83 @@
+name: Build
+
+# Builds both programs, runs the checks on a real Windows machine and draws every widget and page, so what it looks like
+# can be seen without owning a PC. The programs and the pictures are under "Artifacts" on the run's page.
+# The big picture files of the looks aren't in git, so a full release is packed with tools/pack.ps1 on a PC that has them.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Core checks
+        run: dotnet run -c Release --project app/GlassWidgets.Tests
+      # The steps below still run after a failed one, so one look shows everything that's wrong.
+      - name: Publish BlockDeck.exe
+        id: publish
+        if: ${{ !cancelled() }}
+        run: dotnet publish app/GlassWidgets.Windows -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/app
+      - name: Build BlockDeckLive.exe
+        id: live
+        if: ${{ !cancelled() }}
+        run: dotnet build live -c Release -o out/live
+      - name: Self-tests on Windows
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          out/app/BlockDeck.exe --selftest | Out-Host
+          exit $LASTEXITCODE
+      - name: Draw every widget and page
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          out/app/BlockDeck.exe --widget-sheet pictures/widgets | Out-Host
+          $a = $LASTEXITCODE
+          out/app/BlockDeck.exe --window-preview pictures/window | Out-Host
+          exit [Math]::Max($a, $LASTEXITCODE)
+      - name: Run the real app with every widget on
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          out/app/BlockDeck.exe --smoke pictures/desktop 30 | Out-Host
+          exit $LASTEXITCODE
+      - name: Try the widgets with a real mouse
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          out/app/BlockDeck.exe --desktop-test pictures/mouse | Out-Host
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' && steps.live.outcome == 'success' }}
+        with:
+          name: BlockDeck-programs-windows-x64
+          path: |
+            out/app/BlockDeck.exe
+            out/live/BlockDeckLive.exe

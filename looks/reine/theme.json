@@ -1,0 +1,20 @@
+{
+ "name": "Reine Sunset",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "255,206,128",
+ "widgets": "clean",
+ "rain": false,
+ "order": 20,
+ "photo": {
+  "title": "Houses of Reine by Gravdalsbukta, Moskenes, Nordland, Norway, 2022 June.jpg",
+  "artist": "Ximonic (Simo Räsänen)",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Houses_of_Reine_by_Gravdalsbukta,_Moskenes,_Nordland,_Norway,_2022_June.jpg",
+  "w": 3840,
+  "h": 2561
+ },
+ "still": true,
+ "credit": "Photo: Houses of Reine by Gravdalsbukta, Moskenes, Nordland, Norway, 2022 June.jpg by Ximonic (Simo Räsänen), CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Houses_of_Reine_by_Gravdalsbukta,_Moskenes,_Nordland,_Norway,_2022_June.jpg The photo is not altered."
+}
