@@ -49,7 +49,9 @@ public sealed class PullRequestsStore : OpsStore
             new("1", 482, "Retry webhooks that time out", "acme/api", "", now.AddSeconds(-2_400), PullNeed.Review),
             new("2", 479, "Move billing to the new ledger", "acme/billing", "", now.AddSeconds(-9_000), PullNeed.Review),
             new("3", 311, "Faster search on the orders page", "acme/web", "", now.AddSeconds(-1_200), PullNeed.Failing),
+            new("5", 308, "Dark mode for receipts", "acme/web", "", now.AddSeconds(-30_000), PullNeed.Changes),
             new("4", 476, "Drop the old session table", "acme/api", "", now.AddSeconds(-14_000), PullNeed.Ready, Method: "SQUASH"),
+            new("6", 92, "Upgrade the build image", "acme/infra", "", now.AddSeconds(-50_000), PullNeed.Unreviewed),
         ];
     }
 

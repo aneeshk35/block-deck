@@ -22,14 +22,15 @@ public sealed class DeployBoardStore : OpsStore
         FollowKeys();
         if (!sample) return;
         var now = DateTime.UtcNow;
-        Deploy Make(string name, DeployPhase phase, string branch, string who, double ago) => new(name, name, phase, now.AddSeconds(-ago), "", Branch: branch, Who: who, BuildingSince: now.AddSeconds(-ago));
+        Deploy Make(string name, DeployPhase phase, string branch, string who, double ago, string message) => new(name, name, phase, now.AddSeconds(-ago), "", Branch: branch, Who: who, Message: message, BuildingSince: now.AddSeconds(-ago));
         Deploys =
         [
-            Make("storefront", DeployPhase.Building, "main", "mira", 74),
-            Make("docs", DeployPhase.Failed, "main", "jonas", 1_500),
-            Make("dashboard", DeployPhase.Live, "main", "mira", 7_800),
-            Make("api-gateway", DeployPhase.Live, "release", "sam", 90_000),
-            Make("landing", DeployPhase.Live, "main", "jonas", 260_000),
+            Make("storefront", DeployPhase.Building, "main", "mira", 74, "Faster search on the orders page"),
+            Make("docs", DeployPhase.Failed, "main", "jonas", 1_500, "New guide for webhooks"),
+            Make("dashboard", DeployPhase.Live, "main", "mira", 7_800, "Show the tax line on receipts"),
+            Make("api-gateway", DeployPhase.Live, "release", "sam", 90_000, "Rate limit public search"),
+            Make("landing", DeployPhase.Live, "main", "jonas", 260_000, "Spring prices"),
+            Make("status-page", DeployPhase.Live, "main", "sam", 900_000, "Monthly packages"),
         ];
     }
 
@@ -236,7 +237,7 @@ public sealed class DeployBoardStore : OpsStore
     }
 
     /// <summary>What to say when nothing builds, waits or failed. "All" only when that's known.</summary>
-    internal static string Settled(IReadOnlyList<Deploy> deploys, int hidden)
+    public static string Settled(IReadOnlyList<Deploy> deploys, int hidden)
     {
         int canceled = deploys.Count(d => d.Phase == DeployPhase.Canceled), live = deploys.Count - canceled;
         if (live == 0) return canceled == 1 ? "deploy canceled" : $"{canceled} deploys canceled";

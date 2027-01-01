@@ -52,7 +52,7 @@ internal static class LocalOpen
 internal static class LocalParts
 {
     /// <summary>Rows of 20 that page instead of scrolling, with one quiet line of 14 under them.</summary>
-    public static UIElement Rows<T>(IReadOnlyList<T> items, int page, Action<int> turn, Func<T, UIElement> row, string? note = null, bool alert = false, Action? noteAction = null, int perPage = 4)
+    public static UIElement Rows<T>(IReadOnlyList<T> items, int page, Action<int> turn, Func<T, UIElement> row, string? note = null, bool alert = false, Action? noteAction = null, int perPage = 4, double gap = 3)
     {
         var pages = Math.Max(1, (items.Count + perPage - 1) / perPage);
         var at = Math.Min(page, pages - 1);
@@ -71,7 +71,7 @@ internal static class LocalParts
         DockPanel.SetDock(foot, Dock.Bottom);
         var all = new DockPanel { LastChildFill = true };
         all.Children.Add(foot);
-        var list = W.Stack(3, [.. shown.Select(row)]);
+        var list = W.Stack(gap, [.. shown.Select(row)]);
         list.VerticalAlignment = VerticalAlignment.Top;
         all.Children.Add(list);
         return all;

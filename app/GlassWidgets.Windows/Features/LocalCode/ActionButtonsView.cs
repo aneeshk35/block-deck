@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using GlassWidgets.Features.LocalCode;
 
 namespace GlassWidgets.Windows.Features.LocalCode;
@@ -27,23 +28,104 @@ internal sealed class ActionButtonsView(ActionButtonsStore store) : FeatureView<
             Store.Items.Count == 0 ? W.Hint("Make buttons for the programs, files, links and commands you use most.", "Add buttons", () => LocalParts.ShowOptions("actionButtons")) : Tiles());
     }
 
-    private Grid Tiles()
+    private Grid Tiles() => Lay([.. Store.Items.Select(Tile)], ActionButtons.Columns(Store.Items.Count), 6);
+
+    /// <summary>Small: the first four, filling the square. Large: all of them as big tiles that say what they do and how it went.</summary>
+    protected override UIElement? Build(Room room)
     {
-        int columns = ActionButtons.Columns(Store.Items.Count), rows = (Store.Items.Count + columns - 1) / columns;
-        var grid = new Grid();
-        for (var i = 0; i < columns * 2 - 1; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i % 2 == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(6) });
-        for (var i = 0; i < rows * 2 - 1; i++) grid.RowDefinitions.Add(new RowDefinition { Height = i % 2 == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(6) });
-        for (var i = 0; i < Store.Items.Count; i++)
+        if (room == Room.Medium) return null;
+        var items = Store.Items;
+        if (items.Count == 0)
+            return W.Frame(W.HeaderNamed("Actions", "apps"), CodeRooms.State(room, "apps", room == Room.Small ? "Your own buttons" : "No buttons yet", "Make buttons for the programs, files, links and commands you use most.",
+                CodeRooms.Next("Add buttons", () => LocalParts.ShowOptions("actionButtons"))));
+        if (room == Room.Small)
         {
-            var tile = Tile(Store.Items[i]);
-            Grid.SetColumn(tile, i % columns * 2);
-            Grid.SetRow(tile, i / columns * 2);
-            grid.Children.Add(tile);
+            var first = items.Take(4).ToList();
+            // Up to three go under each other, as wide as the widget. Four make a square.
+            var columns = first.Count == 4 ? 2 : 1;
+            var tall = (132.0 - 8 * (4 / columns - 1)) / (4 / columns);
+            if (columns == 1) tall = (132.0 - 8 * (first.Count - 1)) / first.Count;
+            return Lay([.. first.Select(i => columns == 2 ? Tile(i) : Wide(i, tall, false))], columns, 8);
+        }
+        // A last tile for another button evens out the grid.
+        var spare = items.Count < ActionButtons.Most && (items.Count < 3 || items.Count % 2 == 1);
+        var count = items.Count + (spare ? 1 : 0);
+        var across = count <= 3 ? 1 : 2;
+        var rows = (count + across - 1) / across;
+        var height = (CodeRooms.LargeBody - 10.0 * (rows - 1)) / rows;
+        List<UIElement> tiles = [.. items.Select(i => Wide(i, height, true))];
+        if (spare) tiles.Add(Add());
+        return W.Frame(W.HeaderNamed("Actions", "apps", W.IconButton("edit", "Edit buttons", () => { if (!Store.IsSample) LocalParts.ShowOptions("actionButtons"); })), Lay(tiles, across, 10));
+    }
+
+    private Button Add()
+    {
+        var words = W.Line(7, Icons.Make("plus", 12, Ui.Secondary), Ui.Text("Add a button", 12, Ui.Secondary, FontWeights.Medium));
+        words.HorizontalAlignment = HorizontalAlignment.Center;
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var b = W.Flat(words, () => { if (!Store.IsSample) LocalParts.ShowOptions("actionButtons"); }, "Add a button");
+        (b.HorizontalAlignment, b.VerticalAlignment, b.Background) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch, Ui.White(0.05));
+        return b;
+    }
+
+    /// <summary>A grid of equal tiles.</summary>
+    private static Grid Lay(List<UIElement> tiles, int columns, double gap)
+    {
+        var rows = (tiles.Count + columns - 1) / columns;
+        var grid = new Grid();
+        for (var i = 0; i < columns * 2 - 1; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i % 2 == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(gap) });
+        for (var i = 0; i < rows * 2 - 1; i++) grid.RowDefinitions.Add(new RowDefinition { Height = i % 2 == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(gap) });
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            Grid.SetColumn(tiles[i], i % columns * 2);
+            Grid.SetRow(tiles[i], i / columns * 2);
+            grid.Children.Add(tiles[i]);
         }
         return grid;
     }
 
-    private Button Tile(ActionItem item)
+    /// <summary>A tile with its icon at the top left and its name at the bottom left, or side by side when it's low.</summary>
+    private Button Wide(ActionItem item, double height, bool says)
+    {
+        var tile = Made(item);
+        var step = Store.StepOf(item);
+        var asking = step == ActionButtonsStore.Step.Asking;
+        Brush color = asking ? Ui.Ink : Ui.Primary, quiet = asking ? Ui.Ink : Ui.Secondary;
+        FrameworkElement icon = step switch
+        {
+            ActionButtonsStore.Step.Running => W.PulsingDot(), ActionButtonsStore.Step.Worked => Icons.Make("check", 18), ActionButtonsStore.Step.Failed => Icons.Make("x", 18, Ui.Alert),
+            _ => Icons.Make(item.Icon, 20, color),
+        };
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        var name = Ui.Text(asking && !says ? "Sure?" : item.Name.Length == 0 ? ActionItem.TitleOf(item.Kind) : item.Name, 13, color, FontWeights.SemiBold);
+        TextBlock? about = null;
+        if (says)
+        {
+            about = Ui.Text(step switch
+            {
+                ActionButtonsStore.Step.Asking => "Press again to run", ActionButtonsStore.Step.Running => "Running", ActionButtonsStore.Step.Worked => "Done",
+                ActionButtonsStore.Step.Failed => Store.WhyOf(item), _ => !item.Ready ? "Not finished" : item.Confirm ? "Asks first" : ActionItem.TitleOf(item.Kind),
+            }, 11, step == ActionButtonsStore.Step.Failed ? Ui.Alert : quiet);
+            about.ToolTip = step == ActionButtonsStore.Step.Failed ? about.Text : null;
+        }
+        var words = W.Stack(0, name, about);
+        tile.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        tile.Padding = new Thickness(12, 0, 12, 0);
+        if (height < 84)
+        {
+            words.VerticalAlignment = VerticalAlignment.Center;
+            icon.Margin = new Thickness(0, 0, 10, 0);
+            tile.Content = new DockPanel { Children = { icon, words } };
+            return tile;
+        }
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        words.VerticalAlignment = VerticalAlignment.Bottom;
+        tile.Content = new Grid { Height = height - 22, Children = { icon, words } };
+        return tile;
+    }
+
+    private UIElement Tile(ActionItem item) => Made(item);
+    private Button Made(ActionItem item)
     {
         var step = Store.StepOf(item);
         var asking = step == ActionButtonsStore.Step.Asking;

@@ -330,7 +330,7 @@ public sealed class ContainersStore : WidgetStore
         Containers =
         [
             new("a", "orders-worker-1", "orders-worker", "running", "unhealthy", "Up 12 minutes (unhealthy)", [], "orders"), new("b", "orders-api-1", "orders-api", "running", "healthy", "Up 3 hours (healthy)", [new(8080, 8080)], "orders"),
-            new("c", "orders-db-1", "postgres:17", "running", "", "Up 3 hours", [new(5432, 5432)], "orders"), new("d", "mailpit", "axllent/mailpit", "exited", "", "Exited (0) 2 days ago", []),
+            new("c", "orders-db-1", "postgres:17", "running", "", "Up 3 hours", [new(5432, 5432)], "orders"), new("f", "orders-cache-1", "redis:8", "running", "healthy", "Up 3 hours (healthy)", [new(6379, 6379)], "orders"), new("d", "mailpit", "axllent/mailpit", "exited", "", "Exited (0) 2 days ago", []),
             new("e", "old-import", "python:3.14", "exited", "", "Exited (1) 3 weeks ago", []),
         ];
         (State, Updated) = (Phase.Ready, DateTime.UtcNow);

@@ -100,6 +100,9 @@ public sealed class ActionButtonsStore : WidgetStore
     /// <summary>"Deploy: Exit 1: no such branch", for the first button that failed just now.</summary>
     public string? Problem => Items.FirstOrDefault(i => StepOf(i) == Step.Failed) is { } i ? $"{i.Name}: {_steps[i.Id].Why}" : null;
 
+    /// <summary>What went wrong with a button that failed just now.</summary>
+    public string WhyOf(ActionItem i) => _steps.TryGetValue(i.Id, out var s) ? s.Why : "";
+
     public void Press(ActionItem item)
     {
         if (IsSample || !item.Ready) return;
