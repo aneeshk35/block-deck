@@ -140,19 +140,19 @@ internal static class Offscreen
     {
         foreach (var plain in new[] { false, true })
         {
-            var row = new WrapPanel { Width = 1900, Background = Backdrop };
+            var row = new WrapPanel { Width = 1060, Background = Backdrop };
             var views = new List<(FrameworkElement View, Span Span)>();
-            foreach (var size in WidgetSizes.For(f.Spec, plain))
+            foreach (var size in WidgetSizes.All)
             {
-                var scale = WidgetSizes.Scale(f.Spec, plain, size.Span.X, size.Span.Y);
+                var scale = WidgetSizes.Scale(plain, size.Span);
                 var glass = new GlassPanel(size.Span.X, size.Span.Y, plain, AppSettings.DefaultTint, scale, f.Spec.Fluid);
-                FrameworkElement view = plain ? f.Simple(true) : f.Detailed(true);
+                FrameworkElement view = plain ? f.Simple(true) : f.Detailed(true, size.Room);
                 glass.Show(view, scale);
                 row.Children.Add(glass);
                 views.Add((view, size.Span));
             }
             var w = Host(row);
-            Save(row, Path.Combine(dir, $"{f.Kind}-sizes{(plain ? "-simple" : "")}.png"), 0.6);
+            Save(row, Path.Combine(dir, $"{f.Kind}-sizes{(plain ? "-simple" : "")}.png"), 1);
             foreach (var (view, span) in views)
             {
                 if (view is not FeatureView detailed) continue;
@@ -286,7 +286,7 @@ internal static class Offscreen
             foreach (var k in kinds)
             {
                 var w = Shown().First(x => x.Feature.Kind == k);
-                foreach (var size in WidgetSizes.For(w.Feature.Spec, simple))
+                foreach (var size in WidgetSizes.All)
                 {
                     m.SetSpan(w, size.Span);
                     await Task.Delay(330);
@@ -307,7 +307,7 @@ internal static class Offscreen
         for (var i = 0; i < 40; i++)
         {
             var w = Shown()[random.Next(kinds.Length)];
-            var sizes = WidgetSizes.For(w.Feature.Spec, false);
+            var sizes = WidgetSizes.All;
             m.SetSpan(w, sizes[random.Next(sizes.Count)].Span);
             if (i % 10 == 9) { await Task.Delay(330); m.Arrange((Arrangement)random.Next(Enum.GetValues<Arrangement>().Length)); if (m.ArrangeNote != null) Say("note: " + m.ArrangeNote); await Task.Delay(400); continue; }
             await Task.Delay(330);

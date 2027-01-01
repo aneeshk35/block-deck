@@ -35,7 +35,32 @@ internal abstract class FeatureView : ContentControl
 
     protected WidgetStore Data { get; }
 
+    /// <summary>The widget at its usual size: Medium when it's wide, Small when it isn't.</summary>
     protected abstract UIElement Build();
+    /// <summary>
+    /// The widget in one of its three shapes, or null when it has no layout of its own for that one. Small is 132 x 132 of
+    /// content, Medium 326 x 132, Large 326 x 326. Bigger shows more, never the same drawn bigger.
+    /// </summary>
+    protected virtual UIElement? Build(Room room) => null;
+
+    /// <summary>The shape it has now.</summary>
+    public Room Room { get => _room; set { if (_room == value) return; _room = value; Queue(); } }
+    private Room _room;
+    private GlanceView? _glance;
+
+    private UIElement Compose()
+    {
+        if (Build(_room) is { } own) return own;
+        var wide = WidgetCatalog.Find(Kind) is { Wide: true };
+        if (Kind.Length == 0 || _room == (wide ? Room.Medium : Room.Small) || WidgetCatalog.Find(Kind) is { Fluid: true }) return Build();
+        var glance = _glance ??= new GlanceView(Data);
+        if (glance.Parent is Panel old) old.Children.Remove(glance);
+        if (_room == Room.Small) return new Grid { Children = { glance } };
+        return _room == Room.Medium ? W.Columns(16, Build(), new Grid { Children = { glance } }) : Build();
+    }
+
+    /// <summary>The widget's id, when it's drawn as a widget and not as a part of something.</summary>
+    public string Kind { get; set; } = "";
     /// <summary>Redraw this often by itself, for countdowns. Read again after every redraw; null for never.</summary>
     protected virtual TimeSpan? Tick => null;
 
@@ -125,7 +150,7 @@ internal abstract class FeatureView : ContentControl
         var typing = _kept.Values.FirstOrDefault(k => k.IsKeyboardFocused);
         UIElement content;
         _asked.Clear();
-        try { content = Build(); }
+        try { content = Compose(); }
         catch (Exception e) { Log.Error(GetType().Name, e); Broken = e; content = W.Hint("This widget hit a problem. It tries again by itself."); }
         if (!ReferenceEquals(Content, content)) Content = content;
         // Buttons of rows that are gone: their keys hold process ids and the like, so they'd pile up for as long as the app runs.
@@ -168,7 +193,13 @@ internal sealed class Feature(string kind, Func<bool, WidgetStore> store, Func<W
     /// <summary>What's shown from the widget's right-click menu and the gear on its card. Made fresh each time.</summary>
     public Func<UIElement>? Options { get; } = options;
 
-    public FeatureView Detailed(bool sample) => view(sample ? Sample : Shared);
+    public FeatureView Detailed(bool sample, Room? room = null)
+    {
+        var v = view(sample ? Sample : Shared);
+        v.Kind = Kind;
+        v.Room = room ?? (Spec.Wide ? Room.Medium : Room.Small);
+        return v;
+    }
     public GlanceView Simple(bool sample) => new(sample ? Sample : Shared);
 
     /// <summary>A widget whose store is only its own: `new Feature.Of&lt;ClockStore&gt;(...)`.</summary>

@@ -231,7 +231,7 @@ internal sealed class WidgetManager : IDisposable
                 Glide(moves, 0.25);
                 break;
             }
-            var smaller = WidgetSizes.For(w.Feature.Spec, w.Simple).Select(s => s.Span).Where(s => s.Area < span.Area && s.Area > old.Area).OrderByDescending(s => s.Area).Cast<Span?>().FirstOrDefault();
+            var smaller = WidgetSizes.All.Select(s => s.Span).Where(s => s.Area < span.Area && s.Area > old.Area).OrderByDescending(s => s.Area).Cast<Span?>().FirstOrDefault();
             if (smaller is not { } next) { w.SetSpan(old); span = old; break; }
             span = next;
         }
@@ -280,7 +280,7 @@ internal sealed class WidgetManager : IDisposable
     {
         ClosePeek();
         ArrangeNote = null;
-        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Feature.Spec, p.Value.Simple, p.Value.Span, up) ?? p.Value.Span : WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple));
+        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Span, up) ?? p.Value.Span : WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple));
         var held = 0;
         Dictionary<string, (int, Box Frame)> targets;
         while (true)
@@ -517,11 +517,11 @@ internal sealed class WidgetManager : IDisposable
 
     // ---- The right-click menu
 
-    /// <summary>"Size  S M L XL", with the one it has lit up.</summary>
+    /// <summary>"Size  S M L", with the one it has lit up.</summary>
     public static StackPanel SizeChips(WidgetSpec spec, bool simple, Span now, Action<Span> pick) =>
-        W.Line(5, [.. WidgetSizes.For(spec, simple).Where(s => s.Name != null).Select(s =>
+        W.Line(5, [.. WidgetSizes.All.Select(s =>
         {
-            var chip = W.Chip(s.Name!, () => pick(s.Span), prominent: s.Span == now, tip: WidgetSizes.Title(s.Name!));
+            var chip = W.Chip(s.Name, () => pick(s.Span), prominent: s.Span == now, tip: WidgetSizes.Title(s.Name));
             (chip.Height, chip.MinWidth, chip.HorizontalContentAlignment) = (22, 32, HorizontalAlignment.Center);
             return chip;
         })]);
