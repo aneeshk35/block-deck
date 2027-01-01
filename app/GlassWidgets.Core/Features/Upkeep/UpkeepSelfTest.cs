@@ -271,7 +271,7 @@ public sealed class UpkeepSelfTest : SelfTest
         Check(JanitorStore.IsService("postgres") && JanitorStore.IsService("Redis-Server") && !JanitorStore.IsService("vite"), "services are left alone");
         var s = TimeSpan.FromSeconds(1);
         Check(JanitorStore.IsBusy(9 * s, Now.AddSeconds(-100), (5 * s, Now.AddSeconds(-10)), Now) && !JanitorStore.IsBusy(9 * s, Now.AddSeconds(-100), (8.9 * s, Now.AddSeconds(-10)), Now) && !JanitorStore.IsBusy(9 * s, Now.AddSeconds(-100), null, Now), "busy ones too");
-        Check(new JanitorStore(true).Glance(Now) is { Value: "3" } && new JanitorStore(false).Glance(Now).Caption == "looking", "janitor glance");
+        Check(new JanitorStore(true).Glance(Now) is { Value: "5" } && new JanitorStore(false).Glance(Now).Caption == "looking", "janitor glance");
     }
 
     private void Awake()
@@ -303,7 +303,7 @@ public sealed class UpkeepSelfTest : SelfTest
         Equal(McpHealthStore.Parse("No MCP servers configured. Use `claude mcp add` to add a server.")?.Count, 0, "no servers");
         Check(McpHealthStore.Parse("Error: something broke") == null && McpHealthStore.Parse("") == null, "nonsense isn't healthy");
         var store = new McpHealthStore(true);
-        Check(store.Glance(DateTime.UtcNow) is { Value: "5/7", Caption: "2 need a look", Alert: true } && store.Footer(DateTime.UtcNow) == "5 connected, 4m ago", "server words");
+        Check(store.Glance(DateTime.UtcNow) is { Value: "7/9", Caption: "2 need a look", Alert: true } && store.Footer(DateTime.UtcNow) == "7 connected, 4m ago", "server words");
         string Said(double ago, string? problem = null) { store.Pose([new("docs", McpHealthStore.ServerState.Connected)], Now.AddSeconds(-ago), problem); return store.Glance(Now).Caption; }
         Equal((Said(60), Said(7300), Said(7300, "Couldn't check")), ("tools connected", "connected 2h ago", "couldn't check, 2h old"), "old answers say so");
         Equal(new McpHealthStore(false).Glance(Now).Caption, "not checked yet", "never says fine before checking");
@@ -662,7 +662,7 @@ public sealed class UpkeepSelfTest : SelfTest
             killer.Quit(app);
             killer.Quit(tool);
             Check(await Until(5, () => pc.Done.Count == 2) && pc.Done.Order(StringComparer.Ordinal).SequenceEqual(["ask 600", "end 601"]), "apps are asked, programs ended");
-            Check(killer.Rows.Any(r => r.Kind == ProcessKillerStore.Kind.Rest), "and the rest is added up");
+            Check(killer.Rows.Any(r => r.Kind == ProcessKillerStore.Kind.Rest) && killer.Past.Count > 0, "and the rest is added up");
 
             // Stopping the queue's prompt ends the process this app started for it.
             var me = P(Environment.ProcessId, 1, "GlassWidgets", @"C:\g\GlassWidgets.exe");

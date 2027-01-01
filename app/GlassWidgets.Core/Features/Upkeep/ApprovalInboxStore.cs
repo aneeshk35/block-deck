@@ -14,6 +14,10 @@ public sealed class ApprovalInboxStore : WidgetStore
         Installed = Loaded = true;
         Asks = [AgentAsk.Make("a", "a", "Bash", @"C:\code\storefront", J.Parse("""{"command":"npm run build && npx vercel deploy --prebuilt","description":"Build and deploy a preview"}"""), DateTime.UtcNow)];
         Shown = "a";
+        LiveSession Open(string id, string folder, string title, AgentState state, double ago, string? action = null, bool codex = false) => new(id, codex, @"C:\code\" + folder, state, DateTime.UtcNow.AddSeconds(-ago), null, null, title, action);
+        // None of them waits, so the one question is all that needs the person.
+        Sessions = [Open("b", "api-server", "Speed up search", AgentState.Working, 20, "Editing search.ts"), Open("c", "docs-site", "Broken links", AgentState.Working, 65, "Running a command", true),
+            Open("d", "storefront", "Cart totals", AgentState.Idle, 700), Open("e", "docs-site", "Dark mode", AgentState.Idle, 4300)];
     }
 
     private readonly ApprovalBox _box;
@@ -199,6 +203,9 @@ public sealed class ApprovalInboxStore : WidgetStore
     {
         if (Current is { } c) Publish(() => Shown = Asks[(Asks.IndexOf(c) + 1) % Asks.Count].Id);
     }
+
+    /// <summary>Shows this question instead of the one on show.</summary>
+    public void Show(AgentAsk ask) { if (Asks.Any(a => a.Id == ask.Id)) Publish(() => Shown = ask.Id); }
 
     public void SetPatience(double seconds) => Publish(() => { Patience = seconds; Save("patience", seconds); });
 

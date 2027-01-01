@@ -9,7 +9,9 @@ public sealed class SessionFinderStore : WidgetStore
         var now = DateTime.UtcNow;
         PastChat Make(string id, bool codex, string title, string project, double ago) => new(id, codex, title, @"C:\code\" + project, now.AddSeconds(-ago));
         Chats = [Make("a", false, "Checkout redesign", "storefront", 700), Make("b", true, "Speed up the search endpoint", "api-server", 9000), Make("c", false, "Broken links in the docs", "docs-site", 30_000),
-            Make("d", false, "Move settings to the new store", "storefront", 90_000), Make("e", true, "Add dark mode", "docs-site", 200_000)];
+            Make("d", false, "Move settings to the new store", "storefront", 90_000), Make("e", true, "Add dark mode", "docs-site", 200_000),
+            Make("f", false, "Refund emails go out twice", "billing", 260_000), Make("g", false, "Smaller app icons", "mobile-app", 340_000), Make("h", false, "Rename the theme colors", "design-system", 430_000),
+            Make("i", true, "Retry failed webhooks", "billing", 520_000), Make("j", false, "First run of the setup guide", "docs-site", 690_000), Make("k", false, "Offline mode for the cart", "mobile-app", 780_000), Make("l", false, "Faster image loading", "storefront", 870_000)];
     }
 
     /// <summary>Null until the logs were looked at once.</summary>

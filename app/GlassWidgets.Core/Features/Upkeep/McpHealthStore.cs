@@ -24,7 +24,7 @@ public sealed class McpHealthStore : WidgetStore
         Folder = Load<string?>("folder", null);
         if (!sample) return;
         (Installed, Checked) = (true, DateTime.UtcNow.AddSeconds(-240));
-        Servers = [new("linear", ServerState.Failed), new("notion", ServerState.SignIn), .. new[] { "github", "postgres", "playwright", "docs", "sentry" }.Select(n => new Server(n, ServerState.Connected))];
+        Servers = [new("linear", ServerState.Failed, "Failed to connect"), new("notion", ServerState.SignIn, "Needs authentication"), .. new[] { "github", "postgres", "playwright", "docs", "sentry", "figma", "calendar" }.Select(n => new Server(n, ServerState.Connected))];
     }
 
     /// <summary>Null until the first check.</summary>

@@ -19,7 +19,13 @@ public sealed class KeepAwakeStore : WidgetStore
 
     public KeepAwakeStore(bool sample) : base(sample, "agentKeepAwake")
     {
-        if (sample) { (Chosen, Reason, Working) = (Mode.Agents, Why.Working, 2); return; }
+        if (sample)
+        {
+            (Chosen, Reason, Working) = (Mode.Agents, Why.Working, 2);
+            LiveSession Open(string id, string folder, string title, string? action, AgentState state = AgentState.Working) => new(id, false, @"C:\code\" + folder, state, DateTime.UtcNow.AddSeconds(-30), null, null, title, action);
+            Agents = [Open("a", "storefront", "Checkout redesign", "Editing Cart.tsx"), Open("b", "api-server", "Speed up search", "Running a command"), Open("c", "docs-site", "Broken links", null, AgentState.Idle)];
+            return;
+        }
         (Chosen, Until) = (Load("mode", Mode.Off), Load<DateTime?>("until", null));
         if (Length(Chosen) != null && !(Until > DateTime.UtcNow)) (Chosen, Until) = (Mode.Off, null);
     }
@@ -29,6 +35,8 @@ public sealed class KeepAwakeStore : WidgetStore
     public DateTime? Until { get; private set; }
     public Why Reason { get; private set; }
     public int Working { get; private set; }
+    /// <summary>The agents that are open. Only looked at while it follows them.</summary>
+    public List<LiveSession> Agents { get; private set; } = [];
     public bool Awake => Reason is Why.Working or Why.Timed;
 
     public static TimeSpan? Length(Mode m) => m switch { Mode.OneHour => TimeSpan.FromHours(1), Mode.TwoHours => TimeSpan.FromHours(2), _ => null };
@@ -48,7 +56,8 @@ public sealed class KeepAwakeStore : WidgetStore
     public override Task Refresh()
     {
         var (mode, until) = (Chosen, Until);
-        var working = mode == Mode.Agents ? LiveAgents.Shared.Sessions().Count(s => s.State == AgentState.Working) : 0;
+        List<LiveSession> agents = mode == Mode.Agents ? LiveAgents.Shared.Sessions() : [];
+        var working = agents.Count(s => s.State == AgentState.Working);
         var why = Decide(mode, working, until, DateTime.UtcNow, Pc.Now.Battery());
         lock (_gate)
         {
@@ -60,7 +69,7 @@ public sealed class KeepAwakeStore : WidgetStore
         Publish(() =>
         {
             if ((Chosen, Until) != (mode, until)) return;
-            (Reason, Working) = (why, working);
+            (Reason, Working, Agents) = (why, working, agents);
             if (over) { (Chosen, Until) = (Mode.Off, null); Store(); }
         });
         if (over) AppHost.Post(UpdateActive);

@@ -361,6 +361,8 @@ public sealed class SchoolWork(ISchoolSignIn? signIn, Func<Uri, IReadOnlyDiction
             [
                 SchoolItem.Of("Cell respiration lab", "AP Biology", Day(-3), SchoolSource.HomeAccess, SchoolState.Missing),
                 SchoolItem.Of("Unit 4 test", "Algebra II", Day(3), SchoolSource.HomeAccess),
+                SchoolItem.Of("Molar mass problems", "Chemistry", Day(1), SchoolSource.HomeAccess),
+                SchoolItem.Of("Sketchbook check", "Art", Day(5), SchoolSource.HomeAccess),
             ],
             ClassroomItems =
             [
@@ -368,7 +370,7 @@ public sealed class SchoolWork(ISchoolSignIn? signIn, Func<Uri, IReadOnlyDiction
                 SchoolItem.Of("Causes of World War I", "World History", Day(1, 15), SchoolSource.Classroom, hasTime: true),
                 SchoolItem.Of("Vocabulario 3", "Spanish III", Day(4), SchoolSource.Classroom),
             ],
-            Grades = [new("AP Biology", "91"), new("Algebra II", "88.5"), new("English III", "94"), new("World History", "90"), new("Spanish III", "97"), new("Chemistry", "86")],
+            Grades = [new("AP Biology", "91"), new("Algebra II", "88.5"), new("English III", "94"), new("World History", "90"), new("Spanish III", "97"), new("Chemistry", "86"), new("Art", "98"), new("Health", null)],
             HomeReadAt = now.AddMinutes(-3), ClassroomReadAt = now.AddMinutes(-3), ClassroomEmail = "pat@students.example.org",
         };
     }
