@@ -131,7 +131,7 @@ internal sealed class MainWindow : Window
     private static UIElement Appearance(WidgetManager m)
     {
         var s = m.Settings;
-        var dark = new Slider { Minimum = 0.2, Maximum = 0.82, Value = s.Tint, Width = 220, SmallChange = 0.02, LargeChange = 0.1, VerticalAlignment = VerticalAlignment.Center };
+        var dark = new Slider { Minimum = 0.12, Maximum = 0.82, Value = s.Shade, Width = 220, SmallChange = 0.02, LargeChange = 0.1, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(dark, "Darkness");
         dark.ValueChanged += (_, _) => m.SetTint(Math.Round(dark.Value, 2));
         return Framed("Appearance", "How the widgets look on your desktop.",
@@ -369,7 +369,7 @@ internal sealed class WidgetsPage : StackPanel
             if (_shown == now || !IsLoaded) return;
             _shown = now;
             // Off, it shows made-up data: the real thing would need its accounts and tools.
-            var glass = new GlassPanel((now.Item2 ? 1 : _f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, now.Item2, _m.Settings.Tint, bare: _f.Spec.Fluid);
+            var glass = new GlassPanel((now.Item2 ? 1 : _f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, now.Item2, _m.Settings.Shade, bare: _f.Spec.Fluid);
             glass.Show(now.Item2 ? _f.Simple(!now.Item1) : _f.Detailed(!now.Item1));
             glass.LayoutTransform = new ScaleTransform(Scale, Scale);
             glass.IsHitTestVisible = false;

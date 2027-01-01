@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
+using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -64,6 +65,8 @@ static partial class Live {
     [StructLayout(LayoutKind.Sequential)] struct SUB { public IntPtr p; public uint pitch, slice; }
     [StructLayout(LayoutKind.Sequential)] struct BUF { public uint size, usage, bind, cpu, misc, stride; }
     [StructLayout(LayoutKind.Sequential)] struct RAS { public int fill, cull, ccw, bias; public float bc, sb; public int clip, scissor, ms, aa; }
+    [StructLayout(LayoutKind.Sequential)] unsafe struct BLD { public int a2c, indep; public int on, src, dst, op, srcA, dstA, opA; public int mask; public fixed int rest[56]; }
+    delegate int FBld(IntPtr t, ref BLD d, out IntPtr o); delegate void VMix(IntPtr t, IntPtr s, float[] f, uint m);
     [StructLayout(LayoutKind.Sequential)] struct VP { public float x, y, w, h, a, b; }
     [DllImport("d3d11")] static extern int D3D11CreateDeviceAndSwapChain(IntPtr ad, int type, IntPtr sw, uint flags, IntPtr lv, uint n, uint sdk, ref SCD d, out IntPtr sc, out IntPtr dev, out int level, out IntPtr ctx);
     [DllImport("d3dcompiler_47", CharSet = CharSet.Ansi)] static extern int D3DCompile(string s, IntPtr n, string f, IntPtr d, IntPtr i, string e, string t, uint f1, uint f2, out IntPtr code, out IntPtr err);
@@ -206,6 +209,25 @@ static partial class Live {
         return mons.Any(m => r.L <= m.L && r.T <= m.T && r.R >= m.R && r.B >= m.B);
     }
 
+    // ---- the widgets' glass. BlockDeck.exe says where its widgets are through a small piece of shared memory; the glass is drawn here, because only this program has the moving picture.
+    // 64 numbers of 4 bytes: 0 = 'BDG1', 1 = goes up before and after every change (odd = in the middle of one), 2 = how many, 3 = this program's id while it draws glass, 4 = the app's id. Then 8 floats for each: left, top, right, bottom on the desktop, corner, tint, how visible, scale.
+    class Glass : IDisposable {
+        public const int Most = 96, Head = 256, Bytes = Head + Most * 32; public float[][] now = new float[0][]; readonly MemoryMappedFile f; readonly MemoryMappedViewAccessor v; int seen = -1, app;
+        public Glass(string fixedOnes) {
+            if (fixedOnes != null) { now = fixedOnes.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).Where(x => x.Length == 8).Take(Most).ToArray(); return; }
+            if (bench) return; try { f = MemoryMappedFile.CreateOrOpen("BlockDeckGlass" + TEST, Bytes); v = f.CreateViewAccessor(); } catch (Exception) { f = null; v = null; } // without it: no glass, and the widgets draw their own
+        }
+        public bool Read() {
+            if (v == null) return false; int s = v.ReadInt32(4); if (s == seen || (s & 1) != 0 || v.ReadInt32(0) != 0x31474442) return false; int n = Math.Max(0, Math.Min(Most, v.ReadInt32(8))); var list = new List<float[]>();
+            for (int i = 0; i < n; i++) { var x = new float[8]; v.ReadArray(Head + i * 32, x, 0, 8); if (x.All(y => !float.IsNaN(y) && !float.IsInfinity(y)) && x[2] - x[0] > 8 && x[3] - x[1] > 8 && x[2] - x[0] < 9000 && x[3] - x[1] < 9000) list.Add(x); }
+            if (v.ReadInt32(4) != s) return false; seen = s; app = v.ReadInt32(16); now = list.ToArray(); return true;
+        }
+        // Widgets of an app that is gone leave no glass behind.
+        public void Check() { if (v == null || now.Length == 0) return; try { using (var p = Process.GetProcessById(app)) if (!p.HasExited) return; } catch (ArgumentException) { } catch (Exception) { return; } now = new float[0][]; }
+        public void Say(bool on) { if (v != null) { int me = Process.GetCurrentProcess().Id; if (on) v.Write(12, me); else if (v.ReadInt32(12) == me) v.Write(12, 0); } }
+        public void Dispose() { Say(false); if (v != null) v.Dispose(); if (f != null) f.Dispose(); }
+    }
+
     // Leaves at once, so a late callback from the video player can never land in a half-closed .NET
     [MTAThread] static int Main(string[] a) { int r = Work(a); Console.Out.Flush(); Console.Error.Flush(); TerminateProcess(Process.GetCurrentProcess().Handle, (uint)r); return r; }
     static bool Running() { Mutex m; if (!Mutex.TryOpenExisting(RUN, out m)) return false; m.Dispose(); return true; }
@@ -230,7 +252,7 @@ static partial class Live {
         try { if (!SetProcessDpiAwarenessContext((IntPtr)(-4))) SetProcessDPIAware(); } catch (EntryPointNotFoundException) { SetProcessDPIAware(); } // real pixels on every monitor, also when they have different scaling
         Screens(); if (mons.Count == 0) return 1; int W = U.R - U.L, H = U.B - U.T;
         // D = what is drawn, B = what is shown: the same, or D is fitted into B. Only a desktop too big for one texture (five 4K screens in a row) has a smaller B, which Windows stretches.
-        double q = Step(W, H), big = Math.Max(1, Math.Max(W, H) / (double)MAXTEX), step = q * big; int BW = (int)Math.Ceiling(W / big), BH = (int)Math.Ceiling(H / big), DW = (int)Math.Ceiling(BW / q), DH = (int)Math.Ceiling(BH / q); var cf = Conf(dir); var hold = new List<IntPtr>(); Video vid = null; IntPtr w = IntPtr.Zero, ctx = IntPtr.Zero; int result = 0;
+        double q = Step(W, H), big = Math.Max(1, Math.Max(W, H) / (double)MAXTEX), step = q * big; int BW = (int)Math.Ceiling(W / big), BH = (int)Math.Ceiling(H / big), DW = (int)Math.Ceiling(BW / q), DH = (int)Math.Ceiling(BH / q); var cf = Conf(dir); var hold = new List<IntPtr>(); Video vid = null; IntPtr w = IntPtr.Zero, ctx = IntPtr.Zero; int result = 0; var glass = new Glass(shot != null ? Environment.GetEnvironmentVariable("BLOCKDECK_GLASS") : null);
         try {
             w = MakeWindow(W, H); IntPtr host = IntPtr.Zero; if (shot == null) { host = Attach(w); if (host == IntPtr.Zero) return 1; }
             var vf = Path.Combine(dir, Get(cf, "video", "video.mp4")); bool isVid = File.Exists(vf);
@@ -249,6 +271,30 @@ static partial class Live {
             var setS = M<VSet>(ctx, 8); var setP = M<VShader>(ctx, 9); M<VShader>(ctx, 11)(ctx, vsh, IntPtr.Zero, 0); M<VSet>(ctx, 10)(ctx, 0, 3, sam); M<VSet>(ctx, 16)(ctx, 0, 1, new[] { cb }); M<VU>(ctx, 24)(ctx, 4); M<VP1>(ctx, 43)(ctx, rs);
             var target = new[] { q != 1 ? midRt : rtv }; var shown = new[] { rtv }; var midV = new[] { mid }; var lt = new[] { lrt }; var setRT = M<VRT>(ctx, 33); var scis = M<VSc>(ctx, 45); var setV = M<VVp>(ctx, 44); var draw = M<VUU>(ctx, 13); var upd = M<VUpd>(ctx, 48); var present = M<FPres>(sc, 8); var cd = new float[76]; var none = new IntPtr[10];
             cd[0] = W; cd[1] = H; if (vid != null) { cd[4] = vid.w; cd[5] = vid.h; cd[6] = Get(cf, "fit", "span") == "main" ? 1 : 0; cd[7] = float.Parse(Get(cf, "focus", ".5"), System.Globalization.CultureInfo.InvariantCulture); } for (int i = 0; i < Math.Min(16, mons.Count); i++) { cd[8 + i * 4] = mons[i].L - U.L; cd[9 + i * 4] = mons[i].T - U.T; cd[10 + i * 4] = mons[i].R - U.L; cd[11 + i * 4] = mons[i].B - U.T; } cd[72] = Math.Min(16, mons.Count); cd[73] = (float)step; cd[74] = (float)(1 / (q * DW)); cd[75] = (float)(1 / (q * DH));
+            // made when the first widget shows up
+            IntPtr full = IntPtr.Zero, fullV = IntPtr.Zero, gcb = IntPtr.Zero; var gp = new IntPtr[3]; var gt = new IntPtr[2]; var gv = new IntPtr[2]; var gr = new IntPtr[2]; IntPtr over = IntPtr.Zero; int QW = (BW + 3) / 4, QH = (BH + 3) / 4; var gd = new float[16]; var copyAll = M<VPP>(ctx, 47); var mix = M<VMix>(ctx, 35);
+            Action<bool[]> glaze = cov => {
+                if (glass.now.Length == 0) return;
+                if (full == IntPtr.Zero) {
+                    var gs = Res("glass.hlsl"); int gi = 0; foreach (var en in new[] { "down", "blur", "ps" }) { var by = Shader(cdir, gs, en, "ps_5_0"); fixed (byte* p = by) Ok(M<FSh>(dev, 15)(dev, (IntPtr)p, (UIntPtr)by.Length, IntPtr.Zero, out gp[gi]), "glass " + en); hold.Add(gp[gi++]); }
+                    var bd2 = new BUF { size = 64, bind = 4 }; Ok(M<FBuf>(dev, 3)(dev, ref bd2, IntPtr.Zero, out gcb), "glass constants"); hold.Add(gcb); var bl2 = new BLD { on = 1, src = 5, dst = 6, op = 1, srcA = 2, dstA = 1, opA = 1, mask = 15 }; Ok(M<FBld>(dev, 20)(dev, ref bl2, out over), "glass blend"); hold.Add(over);
+                    for (int i = 0; i < 2; i++) { gv[i] = Make(dev, QW, QH, 87, null, 0, 0x28, out gt[i]); Ok(M<F2>(dev, 9)(dev, gt[i], IntPtr.Zero, out gr[i]), "glass target"); hold.Add(gv[i]); hold.Add(gt[i]); hold.Add(gr[i]); }
+                    fullV = Make(dev, BW, BH, 87, null, 0, 8, out full); hold.Add(fullV); hold.Add(full); M<VSet>(ctx, 16)(ctx, 1, 1, new[] { gcb });
+                }
+                setRT(ctx, 1, shown, IntPtr.Zero); setS(ctx, 0, 2, none); copyAll(ctx, full, back); var small = new VP { w = QW, h = QH, b = 1 }; var whole = new VP { w = BW, h = BH, b = 1 };
+                for (int mi = 0; mi < mons.Count; mi++) { if (cov != null && cov[mi]) continue; var m = mons[mi]; float ml = (float)((m.L - U.L) / big), mt = (float)((m.T - U.T) / big), mr = (float)((m.R - U.L) / big), mb = (float)((m.B - U.T) / big);
+                    foreach (var g in glass.now) {
+                        float k = (float)(Math.Max(.5, Math.Min(4, g[7])) / big), l = (float)((g[0] - U.L) / big), t = (float)((g[1] - U.T) / big), r = (float)((g[2] - U.L) / big), b = (float)((g[3] - U.T) / big); if (r <= ml || l >= mr || b <= mt || t >= mb) continue;
+                        gd[0] = l; gd[1] = t; gd[2] = r; gd[3] = b; gd[4] = (float)(g[4] / big); gd[5] = g[5]; gd[6] = Math.Max(0, Math.Min(1, g[6])); gd[7] = k; gd[8] = BW; gd[9] = BH; gd[12] = ml; gd[13] = mt; gd[14] = mr; gd[15] = mb;
+                        for (int step3 = 0; step3 < 3; step3++) {
+                            float grow = step3 == 0 ? 70 * k : 8; var sr = new RECT { L = (int)(Math.Max(ml, l - grow) / 4), T = (int)(Math.Max(mt, t - grow) / 4), R = (int)Math.Ceiling(Math.Min(mr, r + grow) / 4), B = (int)Math.Ceiling(Math.Min(mb, b + grow) / 4) }; if (step3 == 1) { sr.T = (int)(Math.Max(mt, t - 70 * k) / 4); sr.B = (int)Math.Ceiling(Math.Min(mb, b + 70 * k) / 4); }
+                            gd[10] = step3 == 1 ? 1 : 0; gd[11] = step3 == 2 ? 1 : 0; upd(ctx, gcb, 0, IntPtr.Zero, gd, 0, 0); setS(ctx, 0, 2, none); setRT(ctx, 1, new[] { gr[step3 == 1 ? 1 : 0] }, IntPtr.Zero); setS(ctx, 0, 1, new[] { step3 == 0 ? fullV : gv[step3 == 1 ? 0 : 1] }); setV(ctx, 1, ref small); scis(ctx, 1, ref sr); setP(ctx, gp[step3 == 0 ? 0 : 1], IntPtr.Zero, 0); draw(ctx, 3, 0);
+                        }
+                        setS(ctx, 0, 2, none); setRT(ctx, 1, shown, IntPtr.Zero); setS(ctx, 0, 2, new[] { fullV, gv[0] }); var so = new RECT { L = (int)Math.Max(ml, l - 48 * k), T = (int)Math.Max(mt, t - 48 * k), R = (int)Math.Ceiling(Math.Min(mr, r + 48 * k)), B = (int)Math.Ceiling(Math.Min(mb, b + 56 * k)) };
+                        setV(ctx, 1, ref whole); scis(ctx, 1, ref so); mix(ctx, over, null, 0xffffffff); setP(ctx, gp[2], IntPtr.Zero, 0); draw(ctx, 3, 0); mix(ctx, IntPtr.Zero, null, 0xffffffff);
+                    } }
+                setS(ctx, 0, 2, none);
+            };
             Action<bool[], int, int, double> pass = (cov, w1, h1, k) => {
                 var v1 = new VP { w = w1, h = h1, b = 1 }; setV(ctx, 1, ref v1); if (cov == null) { var fr = new RECT { R = w1, B = h1 }; scis(ctx, 1, ref fr); draw(ctx, 3, 0); return; }
                 for (int i = 0; i < mons.Count; i++) if (!cov[i]) { var m = mons[i]; var sr = new RECT { L = (int)((m.L - U.L) / k), T = (int)((m.T - U.T) / k), R = (int)Math.Ceiling((m.R - U.L) / k), B = (int)Math.Ceiling((m.B - U.T) / k) }; scis(ctx, 1, ref sr); draw(ctx, 3, 0); }
@@ -257,6 +303,7 @@ static partial class Live {
                 cd[2] = (float)time; upd(ctx, cb, 0, IntPtr.Zero, cd, 0, 0); if (low > 0) { setS(ctx, 0, 10, none); setRT(ctx, 1, lt, IntPtr.Zero); var v0 = new VP { w = lw, h = lh, b = 1 }; setV(ctx, 1, ref v0); var r0 = new RECT { R = lw, B = lh }; scis(ctx, 1, ref r0); setS(ctx, 0, 9, views); setP(ctx, plo, IntPtr.Zero, 0); draw(ctx, 3, 0); }
                 setRT(ctx, 1, target, IntPtr.Zero); setS(ctx, 0, 10, views); setP(ctx, psh, IntPtr.Zero, 0); pass(cov, DW, DH, step);
                 if (q != 1) { setRT(ctx, 1, shown, IntPtr.Zero); setS(ctx, 0, 1, midV); setP(ctx, pfit, IntPtr.Zero, 0); pass(cov, BW, BH, big); setS(ctx, 0, 1, none); }
+                glaze(cov);
             };
             if (shot != null) {
                 var td = new T2D { w = (uint)BW, h = (uint)BH, mips = 1, arr = 1, fmt = 87, count = 1, usage = 3, cpu = 0x20000 }; IntPtr st; Ok(M<FTex>(dev, 5)(dev, ref td, IntPtr.Zero, out st), "staging"); hold.Add(st); SUB mp; var map = M<FMap>(ctx, 14); var copy = M<VPP>(ctx, 47); Action sync = () => { copy(ctx, st, back); Ok(map(ctx, st, 0, 1, 0, out mp), "map"); M<VPP>(ctx, 15)(ctx, st, IntPtr.Zero); }; if (times.Length == 0) times = new[] { 30.0 };
@@ -271,14 +318,14 @@ static partial class Live {
             Tidy(); timeBeginPeriod(1); var sw = Stopwatch.StartNew(); bool faded = false; int beat = 0; double next = 0, clock = 30, last = 0, hid = -1, born = -1; long chk = -9999; bool[] cv = null; bool game = false, playing = true;
             while (true) {
                 if (stop.WaitOne(0)) break; double now = sw.Elapsed.TotalSeconds;
-                if (sw.ElapsedMilliseconds - chk > 400) { chk = sw.ElapsedMilliseconds; if (Screens() || !IsWindow(w) || !IsWindow(host) || (top && IconsShown())) { result = 1; break; } cv = Covered(); game = Gaming(); }
+                if (sw.ElapsedMilliseconds - chk > 400) { chk = sw.ElapsedMilliseconds; if (Screens() || !IsWindow(w) || !IsWindow(host) || (top && IconsShown())) { result = 1; break; } cv = Covered(); game = Gaming(); glass.Check(); }
                 if (game || cv.All(x => x)) { last = now; if (vid != null && playing) { M<F0>(vid.eng, 33)(vid.eng); playing = false; } if (hid < 0) hid = now; if (now - hid > 20) { result = 2; break; } if (stop.WaitOne(300)) break; continue; }
-                hid = -1; if (vid != null && !playing) { M<F0>(vid.eng, 32)(vid.eng); playing = true; } bool fresh = vid == null || Frame(vid) || rain; if (vid != null && vid.n.error != 0) throw new Exception("video stopped, code " + (vid.n.error & 0xff));
+                hid = -1; if (vid != null && !playing) { M<F0>(vid.eng, 32)(vid.eng); playing = true; } bool fresh = vid == null || Frame(vid) || rain; if (glass.Read()) fresh = true; if (vid != null && vid.n.error != 0) throw new Exception("video stopped, code " + (vid.n.error & 0xff));
                 clock += Math.Min(now - last, .3); last = now; if (fresh || born < 0) { if (vid != null && vid.pts == 0 && born < 0 && !fresh) { Thread.Sleep(5); continue; } render(clock % 7200, cv); if (present(sc, 0, 0) < 0) { if (++lost > 5) throw new Exception("the graphics driver keeps stopping"); result = 1; break; } }
-                if (born < 0) { born = now; ShowWindow(w, 8); if (top) Pin(w, host); else SetWindowPos(w, under, 0, 0, 0, 0, 0x13); } else if (top && ++beat % 3 == 0) Pin(w, host); if (!faded) { double f = (now - born) * 300; faded = f >= 255; SetLayeredWindowAttributes(w, 0, faded ? (byte)255 : (byte)f, 2); }
+                if (born < 0) { born = now; glass.Say(true); ShowWindow(w, 8); if (top) Pin(w, host); else SetWindowPos(w, under, 0, 0, 0, 0, 0x13); } else if (top && ++beat % 3 == 0) Pin(w, host); if (!faded) { double f = (now - born) * 300; faded = f >= 255; SetLayeredWindowAttributes(w, 0, faded ? (byte)255 : (byte)f, 2); }
                 next = Math.Max(next + 1.0 / fps, now); int ms = (int)((next - sw.Elapsed.TotalSeconds) * 1000); if (ms > 0) Thread.Sleep(ms);
             }
             timeEndPeriod(1); return result;
-        } finally { if (vid != null) { M<F0>(vid.eng, 42)(vid.eng); Thread.Sleep(120); Rel(vid.eng); Rel(vid.tex); Rel(vid.mgr); } hold.Reverse(); foreach (var p in hold) Rel(p); Rel(ctx); if (w != IntPtr.Zero) Close(w); }
+        } finally { glass.Dispose(); if (vid != null) { M<F0>(vid.eng, 42)(vid.eng); Thread.Sleep(120); Rel(vid.eng); Rel(vid.tex); Rel(vid.mgr); } hold.Reverse(); foreach (var p in hold) Rel(p); Rel(ctx); if (w != IntPtr.Zero) Close(w); }
     }
 }

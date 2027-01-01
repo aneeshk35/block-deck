@@ -8,7 +8,7 @@ namespace GlassWidgets.Windows;
 
 internal sealed class AppSettings
 {
-    public const double DefaultTint = 0.62;
+    public const double DefaultTint = 0.3;
 
     /// <summary>What a new install starts with: widgets that need no account and use no network.</summary>
     public List<string> Enabled { get; set; } = ["clock", "vitals", "network", "quickCapture"];
@@ -16,7 +16,10 @@ internal sealed class AppSettings
     public Dictionary<string, double[]> Positions { get; set; } = [];
     /// <summary>Widgets that aren't their usual size, in half steps of the grid, under the same names as Positions.</summary>
     public Dictionary<string, int[]> Sizes { get; set; } = [];
-    public double Tint { get; set; } = DefaultTint;
+    /// <summary>How dark the glass was before 1.1, and still is in the Glass Widgets app, which keeps its settings in the same file.</summary>
+    public double Tint { get; set; } = 0.62;
+    /// <summary>How dark the glass is, 0.12 to 0.82.</summary>
+    public double Shade { get; set; } = DefaultTint;
     public bool Locked { get; set; }
     public bool SnapToGrid { get; set; } = true;
     /// <summary>Every widget as one big number or shape. Clicking one opens the detailed version.</summary>
@@ -47,6 +50,7 @@ internal sealed class AppSettings
         Sizes = (Sizes ?? []).Where(p => p.Value is { Length: 2 }).ToDictionary();
         LookOverrides ??= [];
         SimpleFont ??= "thin";
+        Shade = double.IsFinite(Shade) ? Math.Clamp(Shade, 0.12, 0.82) : DefaultTint;
         return this;
     }
 

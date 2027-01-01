@@ -1,4 +1,5 @@
 using System;
+using GlassWidgets.Windows.Looks;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -53,6 +54,8 @@ internal sealed class GlassWindow : Window
         MouseLeave += (_, _) => { if (!_glass.Grip.IsMouseCaptured) _glass.Grip.Visibility = Visibility.Collapsed; };
         FollowGrip();
         SourceInitialized += (_, _) => PinToDesktop();
+        LocationChanged += (_, _) => Follow();
+        SizeChanged += (_, _) => Follow();
         MouseLeftButtonDown += OnPress;
         PreviewMouseDown += (_, e) => { WidgetManager.Current?.ClosePeek(unlessOf: this); if (FindField(e.OriginalSource) != null) AllowTyping(true); };
         Deactivated += (_, _) => AllowTyping(false);
@@ -61,6 +64,34 @@ internal sealed class GlassWindow : Window
     }
 
     public void SetTint(double tint) => _glass.SetTint(tint);
+
+    /// <summary>Where the glass is, in pixels of the whole desktop.</summary>
+    public GlassShare.Pane? Pane(double tint)
+    {
+        if (Handle == IntPtr.Zero || !IsVisible || Pixels is not { Width: > 20 } r) return null;
+        var k = r.Width / Width;
+        var e = GlassPanel.Edge * k;
+        return new(r.Left + e, r.Top + e, r.Right - e, r.Bottom - e, GlassPanel.Corner * k, tint, k);
+    }
+
+    private System.Drawing.Rectangle? Pixels => Dpi.Real(() => Native.GetWindowRect(Handle, out var r) ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : (System.Drawing.Rectangle?)null);
+
+    /// <summary>`drawn`: the moving wallpaper draws the glass. Otherwise this does, from a blurred copy of the wallpaper.</summary>
+    public void Glaze(bool drawn)
+    {
+        _glass.OwnGlass = !drawn;
+        if (drawn || Handle == IntPtr.Zero || Pixels is not { } r) return;
+        var e = (int)Math.Round(GlassPanel.Edge * r.Width / Width);
+        r.Inflate(-e, -e);
+        _glass.SetBehind(StillGlass.Behind(r));
+    }
+
+    private void Follow()
+    {
+        if (Handle == IntPtr.Zero || WidgetManager.Current is not { } m) return;
+        m.ShareGlass();
+        if (_glass.OwnGlass) Glaze(false);
+    }
 
     // ---- Size
 

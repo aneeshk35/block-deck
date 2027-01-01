@@ -40,7 +40,8 @@ internal sealed class WidgetManager : IDisposable
         Native.SetWindowPos(_marker.Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE);
         _watch.Tick += (_, _) => UpdateVisibility();
         _watch.Start();
-        _desktop.Tick += (_, _) => FollowDesktop();
+        _desktop.Tick += (_, _) => { FollowDesktop(); ShareGlass(); };
+        StillGlass.Changed += Repaint;
         _desktop.Start();
         _onForeground = (_, _, _, _, _, _, _) =>
         {
@@ -59,11 +60,45 @@ internal sealed class WidgetManager : IDisposable
         _desktop.Stop();
         Native.UnhookWinEvent(_hook);
         _marker.Dispose();
+        StillGlass.Changed -= Repaint;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnScreens;
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSession;
         foreach (var w in _windows.Values.ToList()) w.Close();
         _windows.Clear();
+        _share?.Dispose();
+        _share = null;
     }
+
+    // ---- Glass
+
+    private GlassShare? _share = NewShare();
+    private bool _drawn;
+    private DateTime _lookedBehind;
+
+    private static GlassShare? NewShare()
+    {
+        try { return new GlassShare("BlockDeckGlass" + (AppPaths.TestFolder == null ? "" : "Test")); }
+        catch (Exception e) { Log.Error("Shared glass", e); return null; }
+    }
+
+    /// <summary>Tells the moving wallpaper where the glass goes, and lets the widgets draw their own when there is none.</summary>
+    public void ShareGlass()
+    {
+        if (_share is not { } share) { if (!_drawn) Behind(); return; }
+        share.Write([.. _windows.Values.Select(w => w.Pane(Settings.Shade)).OfType<GlassShare.Pane>()]);
+        var drawn = share.Drawn;
+        if (drawn != _drawn) { _drawn = drawn; Repaint(); }
+        if (!drawn) Behind();
+    }
+
+    private void Behind()
+    {
+        if ((DateTime.UtcNow - _lookedBehind).TotalSeconds < 3) return;
+        _lookedBehind = DateTime.UtcNow;
+        if (_windows.Count > 0) StillGlass.Look();
+    }
+
+    private void Repaint() { foreach (var w in _windows.Values) w.Glaze(_drawn); }
 
     private void FollowDesktop()
     {
@@ -120,7 +155,7 @@ internal sealed class WidgetManager : IDisposable
     private void Show(string kind, Point? near = null, bool trusted = false)
     {
         if (_windows.ContainsKey(kind) || FeatureRegistry.Find(kind) is not { } feature) return;
-        var w = new GlassWindow(feature, Settings.IsSimple(kind), Settings.Tint, SpanOf(kind));
+        var w = new GlassWindow(feature, Settings.IsSimple(kind), Settings.Shade, SpanOf(kind));
         var saved = Saved(kind);
         // One that was off may have lost its place to another.
         var lost = !trusted && saved is { } old && _windows.Values.Any(o => o.Frame.Meets(old));
@@ -134,14 +169,16 @@ internal sealed class WidgetManager : IDisposable
         _windows[kind] = w;
         feature.Shared.Start();
         w.Show();
+        w.Glaze(_drawn);
         FollowDesktop();
+        ShareGlass();
         if (near == null && (lost || !Settings.Positions.ContainsKey(PlaceKey(kind)))) Remember(w);
     }
 
     private void Hide(string kind)
     {
         ClosePeek();
-        if (_windows.Remove(kind, out var w)) w.Close();
+        if (_windows.Remove(kind, out var w)) { w.Close(); ShareGlass(); }
     }
 
     /// <summary>True while the app window shows live previews, so their data keeps coming even with no widget in view.</summary>
@@ -152,10 +189,11 @@ internal sealed class WidgetManager : IDisposable
     /// <summary>Not a change the pages need to hear about: they'd replace the slider being used.</summary>
     public void SetTint(double tint)
     {
-        if (tint == Settings.Tint) return;
-        Settings.Tint = tint;
+        if (tint == Settings.Shade) return;
+        Settings.Shade = tint;
         Settings.Save();
         foreach (var w in _windows.Values) w.SetTint(tint);
+        ShareGlass();
     }
 
     public void SetSimpleLook(bool simple)
@@ -482,7 +520,7 @@ internal sealed class WidgetManager : IDisposable
         ClosePeek();
         if (same) { _peekOf = null; return; }
         var spec = anchor.Feature.Spec;
-        var glass = new GlassPanel(spec.Columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, false, Math.Max(Settings.Tint, 0.75), bare: spec.Fluid);
+        var glass = new GlassPanel(spec.Columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, false, Math.Max(Settings.Shade, 0.75), bare: spec.Fluid);
         glass.Show(anchor.Feature.Detailed(false));
         var w = new Window
         {

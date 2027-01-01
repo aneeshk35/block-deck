@@ -87,6 +87,9 @@ internal static class Native
         return null;
     }
 
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     /// <summary>A dark title bar, for the app's normal windows.</summary>
     public static void DarkTitleBar(IntPtr hwnd) { var on = 1; try { DwmSetWindowAttribute(hwnd, 20, ref on, 4); } catch (DllNotFoundException) { } }
