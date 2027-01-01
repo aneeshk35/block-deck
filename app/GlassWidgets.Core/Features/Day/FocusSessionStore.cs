@@ -55,7 +55,9 @@ public sealed class FocusSessionStore : WidgetStore
     /// <summary>"start" or "end": the command that failed last, until the next one works.</summary>
     public string? CommandProblem { get; private set; }
 
-    private Tally _tally = new("", 0);
+    /// <summary>Sessions finished on each of the last days there were any, oldest first.</summary>
+    private List<Tally> _days = [];
+    private const int DaysKept = 14;
     private readonly DayAlarm _alarm;
     private DateTime _since = DateTime.UtcNow;
     private Task _lastRun = Task.CompletedTask;
@@ -67,11 +69,12 @@ public sealed class FocusSessionStore : WidgetStore
         {
             // Paused, so the gallery's preview stands still.
             Current = new Session { Phase = Phase.Focus, Task = "Write the intro", Length = 1500, BreakLength = 300, Left = 1122 };
-            _tally = new(DayKey(DateTime.UtcNow), 3);
+            _days = [.. new[] { 4, 6, 2, 5, 0, 4, 3 }.Select((n, i) => new Tally(DayKey(DateTime.UtcNow, i - 6), n))];
             return;
         }
         Current = Load("session", Current);
-        _tally = Load("tally", _tally);
+        // Before 1.1 only one day was kept.
+        _days = Load<List<Tally>?>("days", null) ?? [Load("tally", new Tally("", 0))];
         Chosen = Load("choices", Chosen);
     }
 
@@ -146,8 +149,14 @@ public sealed class FocusSessionStore : WidgetStore
         return Math.Clamp(next, 5, 180);
     }
 
-    public int Today(DateTime now) => _tally.Day == DayKey(now) ? _tally.Count : 0;
-    public static string DayKey(DateTime utc) => DayClock.Local(utc).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    public int Today(DateTime now) => On(DayKey(now));
+    /// <summary>The last seven days and how many sessions were finished on each. Today is the last one.</summary>
+    public List<(DateTime Day, int Count)> Week(DateTime now) => [.. Enumerable.Range(-6, 7).Select(i => (DayClock.Local(now).Date.AddDays(i), On(DayKey(now, i))))];
+    private int On(string day) => _days.Find(d => d.Day == day)?.Count ?? 0;
+    /// <summary>One more on `day`. Days too long ago to show are dropped.</summary>
+    public static List<Tally> Counted(List<Tally> days, string day) =>
+        [.. days.Where(d => d.Day != day && d.Day.Length > 0).Append(new(day, (days.Find(d => d.Day == day)?.Count ?? 0) + 1)).OrderBy(d => d.Day, StringComparer.Ordinal).TakeLast(DaysKept)];
+    public static string DayKey(DateTime utc, int later = 0) => DayClock.Local(utc).Date.AddDays(later).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private void Change(Session s)
     {
@@ -167,8 +176,8 @@ public sealed class FocusSessionStore : WidgetStore
         foreach (var (part, at) in done.Where(d => d.Part == Phase.Focus))
         {
             var day = DayKey(at);
-            _tally = new(day, _tally.Day == day ? _tally.Count + 1 : 1);
-            Save("tally", _tally);
+            _days = Counted(_days, day);
+            Save("days", _days);
             Run(Chosen.OnEnd, "end");
         }
         Change(s);

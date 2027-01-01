@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GlassLink;
+using GlassWidgets.Windows.Features.Day;
 
 namespace GlassWidgets.Windows;
 
@@ -20,19 +21,60 @@ internal sealed class LinkGroup : IFeatureGroup
     ];
 }
 
-/// <summary>Passes on changes from the link to other computers.</summary>
+/// <summary>Passes on changes from the link to other computers, and what it holds: the views ask this and not the link, so
+/// that the gallery's made-up computer goes through the same drawing.</summary>
 internal sealed class LinkStore : WidgetStore
 {
     public LinkStore(bool sample, string kind) : base(sample, kind)
     {
-        if (!sample && App.Link is { } link) link.Changed += () => { if (!_queued) { _queued = true; AppHost.Post(() => { _queued = false; Publish(() => { }); }); } };
+        if (sample) { MakeSample(); return; }
+        if (App.Link is { } link) link.Changed += () => { if (!_queued) { _queued = true; AppHost.Post(() => { _queued = false; Publish(Remember); }); } };
     }
 
     private volatile bool _queued;
     public LinkService? Link => IsSample ? null : App.Link;
     public override TimeSpan Interval => Never;
 
-    public PairedDevice? Preferred => Link?.Devices is { Count: > 0 } all ? all.FirstOrDefault(d => Link.IsOnline(d.Id)) ?? all[0] : null;
+    private IReadOnlyList<PairedDevice> _devices = [];
+    private IReadOnlyList<ClipItem> _clips = [];
+    private IReadOnlyList<Transfer> _transfers = [];
+
+    public IReadOnlyList<PairedDevice> Devices => Link?.Devices ?? _devices;
+    public IReadOnlyList<ClipItem> Clips => Link?.Clips ?? _clips;
+    public IReadOnlyList<Transfer> Transfers => Link?.Transfers ?? _transfers;
+    public bool IsOnline(string id) => IsSample || Link?.IsOnline(id) == true;
+    public bool AnyOnline => IsSample || Link?.AnyOnline == true;
+    public PairedDevice? Preferred => Devices is { Count: > 0 } all ? all.FirstOrDefault(d => IsOnline(d.Id)) ?? all[0] : null;
+    public PeerStatus? Status => IsSample ? Recent[^1] : Preferred is { } d ? Link?.StatusOf(d.Id) : null;
+
+    /// <summary>What the other computer said in the last minutes, oldest first.</summary>
+    public IReadOnlyList<PeerStatus> Recent { get; private set; } = [];
+    private string? _whose;
+    private const int Kept = 60;
+
+    private void Remember()
+    {
+        if (Kinds[0] != "peerStatus") return;
+        if (Preferred?.Id is var id && id != _whose) (_whose, Recent) = (id, []);
+        if (Status is not { } now || (Recent.Count > 0 && ReferenceEquals(Recent[^1], now))) return;
+        // A gap of minutes isn't part of the same line.
+        Recent = [.. Recent.Where(s => (now.At - s.At).TotalMinutes < 5).TakeLast(Kept - 1), now];
+    }
+
+    private void MakeSample()
+    {
+        const string mac = "MacBook Pro";
+        var now = DateTime.UtcNow;
+        _devices = [new PairedDevice { Id = "sample", Name = mac, Os = "macOS", Key = "", LastSeen = now }];
+        _clips = [new("1", true, mac, "The address is 12 Harbor Street, second floor.", null, now.AddMinutes(-2)), new("2", false, mac, "https://example.com/brief", null, now.AddMinutes(-9)),
+            new("3", true, mac, "Oat milk, lemons, rice", null, now.AddMinutes(-34)), new("4", true, mac, "Thanks! Thursday at ten works for everyone, I'll book the big room and send the invite.", null, now.AddMinutes(-71)),
+            new("5", false, mac, "#2F6FED", null, now.AddMinutes(-130))];
+        Transfer File(string name, double megabytes, bool incoming, TransferState state, double done = 1) => new() { Id = Guid.NewGuid(), Name = name, Size = (long)(megabytes * 1048576), Done = (long)(megabytes * 1048576 * done), Incoming = incoming, Device = mac, State = state };
+        _transfers = [File("slides.pdf", 48, false, TransferState.Active, 0.62), File("IMG_2041.heic", 3, true, TransferState.Done), File("poster final.png", 12, false, TransferState.Done), File("notes.txt", 0.01, true, TransferState.Done), File("interview.m4a", 86, false, TransferState.Done)];
+        const double gb = 1073741824;
+        Recent = [.. Enumerable.Range(0, 40).Select(i => new PeerStatus(i == 39 ? 0.34 : 0.3 + 0.16 * Math.Sin(i / 3.1) + 0.1 * Math.Sin(i * 1.7), 9.8 * gb, 16 * gb, 0.82, false, 1840, null, null,
+            1.6e6 * (1.2 + Math.Sin(i / 4.0) + 0.3 * Math.Sin(i * 2.3)), 2.2e5 * (1.3 + Math.Sin(i / 2.6)), now.AddSeconds((i - 39) * 3)))];
+    }
 
     public override Glance Glance(DateTime now)
     {
@@ -45,176 +87,143 @@ internal sealed class LinkStore : WidgetStore
     }
 }
 
-/// <summary>The three link widgets keep one tree of elements and change it in place.</summary>
+/// <summary>The three link widgets keep what they drew until something on it changes: status messages arrive every few seconds.</summary>
 internal abstract class LinkView(LinkStore store) : FeatureView<LinkStore>(store)
 {
-    private UIElement? _content;
-    protected LinkService Link => Store.Link!;
-    protected PairedDevice? PreferredDevice() => Store.Preferred;
-    protected abstract UIElement BuildContent();
-    protected abstract void Refresh();
-    protected abstract UIElement Sample();
+    private UIElement? _drawn;
+    private string _shown = "";
+    protected LinkService? Link => Store.Link;
 
-    protected override UIElement Build()
+    /// <summary>Everything that can change what's drawn.</summary>
+    protected abstract string Signature();
+    protected abstract UIElement Draw(Room room);
+
+    protected override UIElement Build() => Build(Room)!;
+
+    protected override UIElement? Build(Room room)
     {
-        if (Store.IsSample || Store.Link == null) return _content ??= Sample();
-        _content ??= BuildContent();
-        Refresh();
-        return _content;
+        var signature = $"{room}|{Signature()}";
+        if (_drawn != null && signature == _shown) return _drawn;
+        _shown = signature;
+        return _drawn = Draw(room);
     }
 
-    protected static StackPanel Header(string title, string glyph)
-    {
-        var icon = Ui.Text(glyph, 10, Ui.Secondary, FontWeights.Normal, Icons.Family);
-        icon.VerticalAlignment = VerticalAlignment.Center;
-        return W.Line(6, icon, Ui.Label(title));
-    }
+    protected static UIElement PairPrompt(Room room, string kind, string text) =>
+        DayUi.Ask(room, Icons.Of(kind), "Pair your other computer", text, "Pair a device", () => App.ShowDevices());
 
-    protected static UIElement PairPrompt(string text) =>
-        W.Stack(8, Ui.Hint(text), W.Chip("Pair a device", () => App.ShowDevices(), prominent: true));
+    protected string Devices() => string.Join(",", Store.Devices.Select(d => $"{d.Id}:{d.Name}:{Store.IsOnline(d.Id)}"));
+
+    /// <summary>A computer's name with a dot that's lit while it's connected.</summary>
+    protected static FrameworkElement Computer(string name, bool online)
+    {
+        var dot = W.Dot(online ? Ui.Primary : Ui.Tertiary, 5);
+        dot.Margin = new Thickness(0, 0, 6, 0);
+        var text = Ui.Text(name, 10.5, online ? Ui.Primary : Ui.Secondary);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return new DockPanel { Children = { dot, text }, MaxWidth = 130, ToolTip = online ? $"{name} is connected" : $"{name} is offline" };
+    }
 }
 
 /// <summary>Send this PC's clipboard to the other computer; show what it sent, ready to copy.</summary>
 internal sealed class ClipboardWidget(LinkStore store) : LinkView(store)
 {
-    private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-    private readonly ContentControl _body = new();
-    private readonly TextBlock _sendLabel = Ui.Text("Send clipboard", 10.5, Ui.Primary);
-    private readonly TextBlock _sendIcon = Ui.Text("", 20, Ui.Primary, FontWeights.Normal, new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"));
     private string? _copiedId;
-    private string _shown = "";
-    private ClipItem? _shownClip;
-    // The received image's thumbnail, decoded once per clip. Refresh runs on every status message.
-    private ClipItem? _thumbClip;
-    private BitmapSource? _thumb;
+    /// <summary>How sending went, for a moment.</summary>
+    private string? _said;
+    // The received images' thumbnails, each decoded once.
+    private readonly Dictionary<string, BitmapSource?> _thumbs = [];
 
     // Received images come from another machine: refuse dimensions that would decode to gigabytes.
     private const int MaxImageSide = 16384;
     private const long MaxImagePixels = 64L * 1024 * 1024;
 
-    protected override UIElement Sample() => W.Frame(W.Header("clipboard", W.Quiet("MacBook Pro")),
-        W.Columns(12, Box(W.Stack(6, Icons.Make("upload", 20), W.Quiet("Send clipboard"))), new Border { Background = Ui.Chip, CornerRadius = new CornerRadius(14), Padding = new Thickness(10),
-            Child = W.Stack(8, W.Wrapped("The address is 12 Harbor Street, second floor.", 12), W.Quiet("From MacBook Pro")) }), 10);
+    // "5m ago" moves on also while nothing arrives.
+    protected override TimeSpan? Tick => Store.IsSample ? null : TimeSpan.FromSeconds(30);
 
-    private static Grid Box(StackPanel inside)
+    protected override string Signature() => $"{Devices()}|{_copiedId}|{_said}|{string.Join(",", Store.Clips.Select(c => $"{c.Id}:{Ui.Ago(c.At)}"))}";
+
+    protected override UIElement Draw(Room room)
     {
+        var clips = Store.Clips;
+        foreach (var old in _thumbs.Keys.Where(k => clips.All(c => c.Id != k)).ToList()) _thumbs.Remove(old);
+        var devices = Store.Devices;
+        if (devices.Count == 0) return W.Frame(W.Header("clipboard"), PairPrompt(room, "clipboard", "Copy on this PC, paste on your other computer, and the other way round."));
+        if (room == Room.Small)
+        {
+            var first = Store.Preferred!;
+            return DayUi.Dock(W.HeaderNamed("Clipboard", Icons.Of("clipboard")), Computer(first.Name, Store.IsOnline(first.Id)), new Border { Child = Send(false), Margin = new Thickness(0, 10, 0, 10) });
+        }
+        var header = W.Header("clipboard", [.. devices.Take(2).Select(d => Computer(d.Name, Store.IsOnline(d.Id)))]);
+        if (room == Room.Medium)
+        {
+            UIElement right = clips.FirstOrDefault(c => c.Incoming) is { } received ? Note(received) : DayUi.Ask(Room.Small, "", "Nothing received yet");
+            var both = new Grid { ColumnDefinitions = { new() { Width = new GridLength(108) }, new() { Width = new GridLength(16) }, new() }, Children = { Send(false), right } };
+            Grid.SetColumn(right, 2);
+            return W.Frame(header, both, 10);
+        }
+        var send = Send(true);
+        send.Height = 62;
+        if (clips.Count == 0) return W.Frame(header, DayUi.Dock(send, null, DayUi.Ask(room, "paste", "Nothing here yet", "What you send and receive appears here, ready to copy.")), 12);
+        var section = DayUi.Section("Recent");
+        var rows = new StackPanel();
+        foreach (var r in DayUi.Fitting(clips.Select(Line), 326, 326 - 16 - 12 - 62 - 30, 0)) rows.Children.Add(r);
+        return W.Frame(header, DayUi.Dock(W.Stack(14, send, section), null, rows), 12);
+    }
+
+    /// <summary>The dashed area that sends what was last copied here. `wide` has the icon beside the words.</summary>
+    private Grid Send(bool wide)
+    {
+        var icon = Icons.Make(_said == "Sent" ? "check" : "send", 20);
+        var words = W.Wrapped(_said ?? "Send clipboard", wide ? 13 : 12, null, 3);
+        words.FontWeight = FontWeights.SemiBold;
+        FrameworkElement inside;
+        if (wide) inside = W.Line(14, icon, W.Stack(0, words, W.Quiet(Store.AnyOnline ? "Sends what you last copied on this PC" : "Your other computer is offline")));
+        else
+        {
+            words.TextAlignment = TextAlignment.Center;
+            words.Margin = new Thickness(6, 0, 6, 0);
+            inside = W.Stack(7, icon, words);
+        }
         inside.VerticalAlignment = VerticalAlignment.Center;
         inside.HorizontalAlignment = HorizontalAlignment.Center;
-        return Ui.DashedBox(inside);
-    }
-
-    protected override UIElement BuildContent()
-    {
-        var root = new DockPanel();
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        DockPanel.SetDock(_chips, Dock.Right);
-        header.Children.Add(_chips);
-        header.Children.Add(Header("Clipboard bridge", ""));
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-        root.Children.Add(_body);
-        return root;
-    }
-
-    protected override void Refresh()
-    {
-        // Link changes arrive every few seconds; rebuild only when something on screen changes, so a
-        // rebuild doesn't drop a press in progress or redo the thumbnail.
-        var devices = Link.Devices;
-        var received = Link.Clips.FirstOrDefault(c => c.Incoming);
-        var signature = string.Join(",", devices.Take(2).Select(d => $"{d.Id}:{d.Name}:{Link.IsOnline(d.Id)}")) +
-                        $"|{devices.Count}|{Link.AnyOnline}|{_copiedId}|{(received != null ? Ui.Ago(received.At) : "")}";
-        if (signature == _shown && ReferenceEquals(received, _shownClip)) return;
-        _shown = signature;
-        _shownClip = received;
-
-        _chips.Children.Clear();
-        foreach (var d in devices.Take(2)) _chips.Children.Add(Chip(d.Name, Link.IsOnline(d.Id)));
-
-        if (devices.Count == 0)
-        {
-            _body.Content = PairPrompt("Copy on this PC, paste on your other computer, and the other way round.");
-            return;
-        }
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var sendContent = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        _sendIcon.HorizontalAlignment = HorizontalAlignment.Center;
-        _sendLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        _sendLabel.TextWrapping = TextWrapping.Wrap;
-        _sendLabel.TextAlignment = TextAlignment.Center;
-        _sendLabel.Margin = new Thickness(4, 6, 4, 0);
-        sendContent.Children.Remove(_sendIcon);
-        sendContent.Children.Remove(_sendLabel);
-        DetachFromParent(_sendIcon);
-        DetachFromParent(_sendLabel);
-        sendContent.Children.Add(_sendIcon);
-        sendContent.Children.Add(_sendLabel);
-        var send = Ui.DashedBox(sendContent);
-        send.Height = 96;
+        var send = Ui.DashedBox(inside);
         send.Background = Brushes.Transparent;
         send.Cursor = System.Windows.Input.Cursors.Hand;
-        send.Opacity = Link.AnyOnline ? 1 : 0.5;
-        send.ToolTip = Link.AnyOnline ? "Sends what you last copied on this PC" : "The other computer is offline";
+        send.Opacity = Store.AnyOnline ? 1 : 0.5;
+        send.ToolTip = Store.AnyOnline ? "Sends what you last copied on this PC" : "The other computer is offline";
         Ui.OnClick(send, SendClipboard);
-        grid.Children.Add(send);
-
-        UIElement right = received == null ? EmptyNote() : Note(received);
-        Grid.SetColumn((FrameworkElement)right, 2);
-        grid.Children.Add(right);
-        _body.Content = grid;
+        return send;
     }
 
-    private static void DetachFromParent(FrameworkElement e)
+    private BitmapSource? Thumb(ClipItem item)
     {
-        if (e.Parent is Panel p) p.Children.Remove(e);
+        if (!_thumbs.TryGetValue(item.Id, out var thumb)) _thumbs[item.Id] = thumb = Decode(item.Png!, thumbnail: true);
+        return thumb;
     }
 
-    private static UIElement EmptyNote()
+    private FrameworkElement Shown(ClipItem item, double size, int lines)
     {
-        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
-        panel.Children.Add(Ui.Text("Nothing received yet", 12, Ui.Secondary, FontWeights.SemiBold));
-        var hint = Ui.Hint("Things you send from your other computer appear here, ready to copy.");
-        hint.Margin = new Thickness(0, 4, 0, 0);
-        panel.Children.Add(hint);
-        return panel;
+        if (item.Png == null) return W.Wrapped((item.Text ?? "").Trim(), size, null, lines);
+        if (Thumb(item) is { } thumb) return new Image { Source = thumb, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, MaxHeight = lines * 17 };
+        return W.Quiet("This image can't be shown");
     }
 
-    private UIElement Note(ClipItem item)
+    private Button CopyChip(ClipItem item, bool prominent) => W.Chip(_copiedId == item.Id ? "Copied" : "Copy", () => Copy(item), prominent: prominent, tip: "Copy it to this PC's clipboard");
+
+    /// <summary>Medium: the newest thing that arrived.</summary>
+    private DockPanel Note(ClipItem item) =>
+        DayUi.Dock(null, W.Split(W.Quiet($"{item.Device}, {Ui.Ago(item.At)}"), CopyChip(item, true)), Shown(item, 13, 4));
+
+    /// <summary>Large: one thing that was sent or received.</summary>
+    private FrameworkElement Line(ClipItem item)
     {
-        var dock = new DockPanel();
-        var footer = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var copy = Ui.Pill(_copiedId == item.Id ? "Copied" : "Copy", () => Copy(item), true, 11.5);
-        DockPanel.SetDock(copy, Dock.Right);
-        footer.Children.Add(copy);
-        var from = Ui.Text($"From {item.Device} · {Ui.Ago(item.At)}", 10.5, Ui.Tertiary);
-        from.VerticalAlignment = VerticalAlignment.Center;
-        footer.Children.Add(from);
-        DockPanel.SetDock(footer, Dock.Bottom);
-        dock.Children.Add(footer);
-
-        if (item.Png != null)
-        {
-            if (!ReferenceEquals(_thumbClip, item))
-            {
-                _thumb = Decode(item.Png, thumbnail: true);
-                _thumbClip = item;
-            }
-            dock.Children.Add(_thumb != null
-                ? new Image { Source = _thumb, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, MaxHeight = 62 }
-                : Ui.Hint("This image can't be shown."));
-        }
-        else
-            dock.Children.Add(new TextBlock
-            {
-                Text = item.Text ?? "", FontSize = 12, Foreground = Ui.Primary, FontFamily = Ui.Font,
-                TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 64,
-            });
-
-        return new Border { Background = Ui.Chip, CornerRadius = new CornerRadius(14), Padding = new Thickness(10), Child = dock, Height = 96 };
+        var icon = Icons.Make(item.Incoming ? "download" : "upload", 12, Ui.Secondary);
+        (icon.Width, icon.Margin, icon.ToolTip) = (16, new Thickness(0, 0, 10, 0), item.Incoming ? "Received" : "Sent");
+        var words = W.Stack(0, Shown(item, 12.5, 2), W.Quiet($"{(item.Incoming ? "From" : "To")} {item.Device}, {Ui.Ago(item.At)}"));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var row = W.Split(new DockPanel { Children = { icon, words } }, CopyChip(item, false));
+        row.Margin = new Thickness(0, 5, 0, 5);
+        return row;
     }
 
     /// <summary>
@@ -260,6 +269,7 @@ internal sealed class ClipboardWidget(LinkStore store) : LinkView(store)
 
     private void Copy(ClipItem item)
     {
+        if (Store.IsSample) return;
         try
         {
             if (item.Png != null)
@@ -269,16 +279,15 @@ internal sealed class ClipboardWidget(LinkStore store) : LinkView(store)
             }
             else Clipboard.SetText(item.Text ?? "");
             _copiedId = item.Id;
-            Refresh();
-            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-            t.Tick += (_, _) => { t.Stop(); if (_copiedId == item.Id) { _copiedId = null; Refresh(); } };
-            t.Start();
+            Queue();
+            W.Later(1.5, () => { if (_copiedId == item.Id) { _copiedId = null; Queue(); } });
         }
         catch { /* clipboard busy; the user can click again */ }
     }
 
     private void SendClipboard()
     {
+        if (Link == null) return;
         try
         {
             // Password managers tag copied passwords so clipboard tools skip them. Respect that.
@@ -410,30 +419,18 @@ internal sealed class ClipboardWidget(LinkStore store) : LinkView(store)
 
     private void Flash(string message)
     {
-        _sendLabel.Text = message;
-        _sendIcon.Text = message == "Sent" ? "" : "";
-        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
-        t.Tick += (_, _) => { t.Stop(); _sendLabel.Text = "Send clipboard"; _sendIcon.Text = ""; };
-        t.Start();
-    }
-
-    private static Border Chip(string name, bool online)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = online ? Ui.Primary : Ui.Tertiary, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
-        row.Children.Add(Ui.Text(name, 10.5, online ? Ui.Primary : Ui.Secondary));
-        return new Capsule { Child = row, Background = Ui.Chip, Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(6, 0, 0, 0), MaxWidth = 150 };
+        _said = message;
+        Queue();
+        W.Later(1.6, () => { if (ReferenceEquals(_said, message)) { _said = null; Queue(); } });
     }
 }
 
 /// <summary>Drop files here to send them to the Mac.</summary>
 internal sealed class DropShelfWidget : LinkView
 {
-    private const string DropGlyph = "\uE896", IdleGlyph = "\uE8E5";
+    private const string DropIcon = "download", IdleIcon = "file";
 
-    private readonly ContentControl _body = new();
     private bool _dragOver;
-    private string? _shown;
     // The parts of the drop zone a drag changes, so a drag updates them in place.
     private Grid? _zone;
     private TextBlock? _zoneIcon;
@@ -452,89 +449,75 @@ internal sealed class DropShelfWidget : LinkView
         Drop += OnDrop;
     }
 
-    protected override UIElement Sample()
-    {
-        var words = W.Stack(4, Icons.Make(Icon, 18), W.Wrapped("Drop to send to MacBook Pro", 10.5));
-        words.VerticalAlignment = VerticalAlignment.Center;
-        words.Margin = new Thickness(8, 0, 8, 0);
-        ((TextBlock)words.Children[1]).TextAlignment = TextAlignment.Center;
-        var zone = Ui.DashedBox(words, 12);
-        zone.Height = 64;
-        return W.Frame(W.Header("dropShelf"), W.Stack(8, zone, W.Row("\u2191 slides.pdf", value: "sent")));
-    }
-
-    private const string Icon = "file";
-
     private void SetDragVisual(bool on)
     {
         if (_dragOver == on) return;
         _dragOver = on;
         if (_zone != null) _zone.Background = on ? Ui.White(0.1) : Brushes.Transparent;
-        if (_zoneIcon != null) _zoneIcon.Text = on ? DropGlyph : IdleGlyph;
+        if (_zoneIcon != null) _zoneIcon.Text = Icons.Codes[on ? DropIcon : IdleIcon].ToString();
     }
 
-    protected override UIElement BuildContent()
-    {
-        var root = new DockPanel();
-        var header = Header("Drop shelf", "");
-        header.Margin = new Thickness(0, 0, 0, 8);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-        root.Children.Add(_body);
-        return root;
-    }
+    protected override string Signature() => $"{Devices()}|{string.Join(",", Store.Transfers.Select(t => $"{t.Id}:{t.Name}:{t.State}:{Ui.Percent(t.Fraction)}:{t.SavedPath}"))}";
 
-    protected override void Refresh()
+    protected override UIElement Draw(Room room)
     {
-        var device = PreferredDevice();
-        var online = device != null && Link.IsOnline(device.Id);
-        var t = Link.Transfers.FirstOrDefault();
-        // Status messages arrive every few seconds; rebuild only when something shown changes, so a rebuild
-        // doesn't cancel a click in progress.
-        var signature = device == null ? "" : $"{device.Id}:{device.Name}:{online}|" +
-            (t == null ? "" : $"{t.Id}:{t.Name}:{t.Incoming}:{t.State}:{Ui.Percent(t.Fraction)}:{t.SavedPath}");
-        if (signature == _shown) return;
-        _shown = signature;
-        _zone = null;
-        _zoneIcon = null;
-
-        if (device == null)
+        (_zone, _zoneIcon) = (null, null);
+        var header = W.Header("dropShelf");
+        if (Store.Preferred is not { } device) return W.Frame(header, PairPrompt(room, "dropShelf", "Drop files here to send them to your other computer."));
+        var all = Store.Transfers;
+        var zone = Zone(device, Store.IsOnline(device.Id), room == Room.Large);
+        if (room == Room.Small) return DayUi.Dock(header, all.Count == 0 ? null : Line(all[0], false, 8), new Border { Child = zone, Margin = new Thickness(0, 8, 0, 0) });
+        if (room == Room.Medium)
         {
-            _body.Content = PairPrompt("Drop files here to send them to your other computer.");
-            return;
+            UIElement list = all.Count > 0 ? W.Stack(0, [.. all.Take(4).Select(t => Line(t, false, 0))]) : DayUi.Ask(Room.Small, "", "Nothing sent or received yet");
+            var side = W.Frame(header, list, 10);
+            var both = new Grid { ColumnDefinitions = { new() { Width = new GridLength(132) }, new() { Width = new GridLength(18) }, new() }, Children = { zone, side } };
+            Grid.SetColumn(side, 2);
+            return both;
         }
-        var stack = new StackPanel();
-        var zoneText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var icon = Ui.Text(_dragOver ? DropGlyph : IdleGlyph, 18, online ? Ui.Primary : Ui.Tertiary, FontWeights.Normal, new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"));
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        zoneText.Children.Add(icon);
-        var label = Ui.Text(online ? $"Drop to send to\n{device.Name}" : $"{device.Name}\nis offline", 10.5, online ? Ui.Primary : Ui.Tertiary);
+        zone.Height = 84;
+        if (all.Count == 0) return W.Frame(header, DayUi.Dock(zone, null, DayUi.Ask(room, "folder", "Nothing here yet", "Files you send and receive are listed here. Click one that arrived to find it in its folder.")), 12);
+        var done = all.Any(t => t.State is TransferState.Done or TransferState.Failed);
+        var section = DayUi.Section("Recent", done ? DayUi.Link("Clear", () => Link?.ClearFinishedTransfers(), "Empty this list. The files stay where they are") : null);
+        const double left = 326 - 16 - 12 - 84 - 30;
+        // A few get a second line each; more than that only fit with one.
+        var tall = all.Count * 36 <= left;
+        return W.Frame(header, DayUi.Dock(W.Stack(14, zone, section), null, W.Stack(0, [.. DayUi.Fitting(all.Select(t => Line(t, tall, 0)), 326, left, 0)])), 12);
+    }
+
+    private Grid Zone(PairedDevice device, bool online, bool wide)
+    {
+        var icon = (TextBlock)Icons.Make(_dragOver ? DropIcon : IdleIcon, 20, online ? Ui.Primary : Ui.Tertiary);
+        var label = W.Wrapped(online ? wide ? $"Drop files to send to {device.Name}" : $"Drop to send to {device.Name}" : $"{device.Name} is offline", 12, online ? Ui.Primary : Ui.Secondary, 3);
+        label.FontWeight = FontWeights.SemiBold;
         label.TextAlignment = TextAlignment.Center;
-        label.TextWrapping = TextWrapping.Wrap;
-        label.Margin = new Thickness(4, 4, 4, 0);
-        zoneText.Children.Add(label);
-        var zone = Ui.DashedBox(zoneText, 12);
-        zone.Height = 64;
+        label.Margin = new Thickness(10, 0, 10, 0);
+        var inside = W.Stack(6, icon, label);
+        inside.VerticalAlignment = VerticalAlignment.Center;
+        var zone = Ui.DashedBox(inside);
         zone.Background = _dragOver ? Ui.White(0.1) : Brushes.Transparent;
-        stack.Children.Add(zone);
         (_zone, _zoneIcon) = (zone, icon);
+        return zone;
+    }
 
-        if (t != null)
-        {
-            var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0), Background = Brushes.Transparent, Cursor = t.SavedPath != null ? System.Windows.Input.Cursors.Hand : null };
-            var detail = Ui.Text(Detail(t), 9.5, Ui.Secondary, FontWeights.SemiBold, Ui.Display);
-            DockPanel.SetDock(detail, Dock.Right);
-            row.Children.Add(detail);
-            row.Children.Add(Ui.Text((t.Incoming ? "↓ " : "↑ ") + t.Name, 10.5));
-            if (t.SavedPath is { } path)
-            {
-                row.ToolTip = "Show in File Explorer";
-                Ui.OnClick(row, () => OpenIn.Explorer(path));
-            }
-            stack.Children.Add(row);
-            if (t.State == TransferState.Active) stack.Children.Add(new Meter(2.5) { Value = t.Fraction, Margin = new Thickness(0, 4, 0, 0) });
-        }
-        _body.Content = stack;
+    /// <summary>One file on its way or there. `tall` has a second line, with its size and where it goes.</summary>
+    private static FrameworkElement Line(Transfer t, bool tall, double above)
+    {
+        var icon = Icons.Make(t.Incoming ? "download" : "upload", tall ? 13 : 10, Ui.Secondary);
+        (icon.Width, icon.Margin) = (tall ? 18 : 12, new Thickness(0, 0, tall ? 10 : 6, 0));
+        var failed = t.State == TransferState.Failed;
+        var name = Ui.Text(t.Name, tall ? 12.5 : 11.5, null, tall ? FontWeights.SemiBold : FontWeights.Normal);
+        var active = t.State == TransferState.Active;
+        FrameworkElement words = !tall ? name : W.Stack(active ? 5 : 0, name, active ? W.MeterBar(t.Fraction, 3) : W.Quiet($"{Format.Size(t.Size)} {(t.Incoming ? "from" : "to")} {t.Device}"));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var row = W.Split(new DockPanel { Children = { icon, words } }, W.Number(Detail(t), 10.5, failed ? Ui.Alert : Ui.Secondary));
+        (row.Height, row.Background, row.Margin) = (tall ? 36 : 20, Brushes.Transparent, new Thickness(0, above, 0, 0));
+        row.ToolTip = failed && t.Error is { } why ? why : t.Name;
+        if (t.SavedPath is not { } path) return row;
+        row.Cursor = System.Windows.Input.Cursors.Hand;
+        row.ToolTip = $"Show {t.Name} in File Explorer";
+        Ui.OnClick(row, () => OpenIn.Explorer(path));
+        return row;
     }
 
     private static string Detail(Transfer t) => t.State switch
@@ -547,8 +530,8 @@ internal sealed class DropShelfWidget : LinkView
 
     private void OnDrag(object sender, DragEventArgs e)
     {
-        var device = PreferredDevice();
-        var ok = e.Data.GetDataPresent(DataFormats.FileDrop) && device != null && Link.IsOnline(device.Id);
+        var device = Store.Preferred;
+        var ok = e.Data.GetDataPresent(DataFormats.FileDrop) && device != null && Store.IsOnline(device.Id);
         e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
         SetDragVisual(ok);
         e.Handled = true;
@@ -557,9 +540,9 @@ internal sealed class DropShelfWidget : LinkView
     private void OnDrop(object sender, DragEventArgs e)
     {
         SetDragVisual(false);
-        var device = PreferredDevice();
-        if (device != null && Link.IsOnline(device.Id) && e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
-            _ = Link.SendFiles(paths, device.Id);
+        var device = Store.Preferred;
+        if (Link is { } link && device != null && link.IsOnline(device.Id) && e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+            _ = link.SendFiles(paths, device.Id);
         e.Handled = true;
     }
 }
@@ -567,60 +550,93 @@ internal sealed class DropShelfWidget : LinkView
 /// <summary>The other computer's CPU, memory, battery and fan.</summary>
 internal sealed class PeerStatusWidget(LinkStore store) : LinkView(store)
 {
-    private readonly TextBlock _title = Ui.Label("Other computer");
-    private readonly StackPanel _rows = new();
-    private bool _showingPrompt;
+    // "Last seen 5m ago" moves on also while nothing arrives.
+    protected override TimeSpan? Tick => Store.IsSample ? null : TimeSpan.FromSeconds(30);
 
-    protected override UIElement Sample()
-    {
-        static StatRow Row(string n, double f, string v) { var r = new StatRow(); r.Set(n, f, v); return r; }
-        return W.Frame(W.HeaderNamed("MacBook Pro", "devices"), W.Stack(0, Row("CPU", 0.34, "34%"), Row("RAM", 0.61, "9.8G"), Row("Batt", 0.82, "82%"), Row("Fan", 0.3, "1840")), 6);
-    }
+    protected override string Signature() => $"{Devices()}|{Store.Status?.At.Ticks}|{(Store.Preferred is { LastSeen: { } seen } d && !Store.IsOnline(d.Id) ? Ui.Ago(seen) : "")}";
 
-    protected override UIElement BuildContent()
+    protected override UIElement Draw(Room room)
     {
-        var root = new DockPanel();
-        _title.Margin = new Thickness(0, 0, 0, 10);
-        DockPanel.SetDock(_title, Dock.Top);
-        root.Children.Add(_title);
-        root.Children.Add(_rows);
-        return root;
-    }
-
-    protected override void Refresh()
-    {
-        var device = PreferredDevice();
-        // Keep the existing prompt so a rebuild doesn't cancel a press on its "Pair a device" pill.
-        if (device == null && _showingPrompt) return;
-        _showingPrompt = device == null;
-        _rows.Children.Clear();
-        if (device == null)
+        if (Store.Preferred is not { } device) return W.Frame(W.Header("peerStatus"), PairPrompt(room, "peerStatus", "See your other computer's CPU, memory and battery here."));
+        var header = W.HeaderNamed(device.Name, "devices");
+        if (!Store.IsOnline(device.Id) || Store.Status is not { } s)
+            return W.Frame(header, room == Room.Small ? Away(device) : DayUi.Ask(room, "computer", Store.IsOnline(device.Id) ? "Waiting for its first message" : $"{device.Name} is offline", device.LastSeen is { } seen ? $"Last seen {Ui.Ago(seen)}" : "Waiting to connect"));
+        if (room == Room.Small)
         {
-            _title.Text = "Other computer";
-            _rows.Children.Add(PairPrompt("See your other computer's CPU, memory and battery here."));
-            return;
+            var rows = W.Stack(0, s.MemTotal > 0 ? Stat("RAM", s.MemUsed / s.MemTotal, NumberFormat.Gb(s.MemUsed)) : null,
+                s.Battery is { } b ? Stat(s.Charging ? "Batt \u26A1" : "Batt", b, Ui.Percent(b)) : s.Fan is { } fan ? Stat("Fan", fan / 6000, Fan(fan)) : s.Temp is { } temp ? Stat("Temp", (temp - 30) / 70, $"{temp:0}°") : null);
+            var unit = Ui.Text("CPU", 12, Ui.Secondary);
+            (unit.VerticalAlignment, unit.Margin) = (VerticalAlignment.Bottom, new Thickness(0, 0, 0, 8));
+            var big = W.Line(6, DayUi.Big(Ui.Percent(s.Cpu), 42), unit);
+            big.VerticalAlignment = VerticalAlignment.Center;
+            return DayUi.Dock(header, rows, DayUi.Shrink(big));
         }
-        _title.Text = device.Name;
-        var s = Link.StatusOf(device.Id);
-        if (!Link.IsOnline(device.Id) || s == null)
+        if (room == Room.Medium)
         {
-            _rows.Children.Add(Ui.Text("Offline", 12, Ui.Primary, FontWeights.SemiBold));
-            var hint = Ui.Hint(device.LastSeen is { } seen ? $"Last seen {Ui.Ago(seen)}" : "Waiting to connect");
-            hint.Margin = new Thickness(0, 4, 0, 0);
-            _rows.Children.Add(hint);
-            return;
+            var foot = W.Split(W.Quiet(s.MemTotal > 0 ? $"{NumberFormat.Gb(s.MemUsed)[..^1]} of {s.MemTotal / 1073741824:0} GB memory used" : ""), W.Number($"\u2193 {Ui.Bits(s.Down)}"), W.Number($"\u2191 {Ui.Bits(s.Up)}"));
+            return DayUi.Dock(header, foot, Rings(s, 62));
         }
-        Add("CPU", s.Cpu, Ui.Percent(s.Cpu));
-        if (s.MemTotal > 0) Add("RAM", s.MemUsed / s.MemTotal, NumberFormat.Gb(s.MemUsed));
-        if (s.Battery is { } b) Add(s.Charging ? "Batt ⚡" : "Batt", b, Ui.Percent(b));
-        if (s.Fan is { } fan) Add("Fan", fan / 6000, fan < 50 ? "idle" : $"{fan:0}");
-        else if (s.Temp is { } temp) Add("Temp", (temp - 30) / 70, $"{temp:0}°");
+        var rings = Rings(s, 66);
+        rings.Margin = new Thickness(0, 14, 0, 0);
+        var recent = Store.Recent;
+        Grid Chart(Func<PeerStatus, double> value)
+        {
+            // A line needs a few points; the first ones come within seconds.
+            var line = recent.Count > 2 ? (UIElement)W.SparkLine([.. recent.Select(value)]) : W.Quiet("The line starts in a few seconds");
+            return new Grid { Children = { line }, Margin = new Thickness(0, 6, 0, 0) };
+        }
+        var span = recent.Count > 2 ? $"Last {Format.Duration(Math.Max(5, (recent[^1].At - recent[0].At).TotalSeconds))}" : "";
+        var cpu = DayUi.Dock(DayUi.Section("CPU", W.Quiet(span)), null, Chart(r => r.Cpu));
+        var net = DayUi.Dock(DayUi.Section("Network", W.Number($"\u2193 {Ui.Bits(s.Down)}", 11, Ui.Primary), W.Number($"\u2191 {Ui.Bits(s.Up)}", 11)), null, Chart(r => r.Down + r.Up));
+        var charts = new Grid { RowDefinitions = { new(), new() { Height = new GridLength(14) }, new() }, Children = { cpu, net } };
+        Grid.SetRow(net, 2);
+        return DayUi.Dock(header, null, DayUi.Dock(W.Stack(0, rings, DayUi.Hair(11)), null, charts));
     }
 
-    private void Add(string name, double fraction, string value)
+    /// <summary>Small: there's no room for a sentence with its name in it, which the header says already.</summary>
+    private static UIElement Away(PairedDevice device)
+    {
+        var all = W.Stack(0, DayUi.Big("Offline", 26, Ui.Secondary), W.Quiet(device.LastSeen is { } seen ? $"Last seen {Ui.Ago(seen)}" : "Waiting to connect"));
+        all.VerticalAlignment = VerticalAlignment.Bottom;
+        return all;
+    }
+
+    private static string Fan(double speed) => speed < 50 ? "idle" : $"{speed:0}";
+
+    /// <summary>Everything that has a full and an empty, side by side.</summary>
+    private static Grid Rings(PeerStatus s, double size)
+    {
+        var all = new List<UIElement> { Ring("CPU", s.Cpu, Ui.Percent(s.Cpu), size) };
+        if (s.MemTotal > 0) all.Add(Ring("Memory", s.MemUsed / s.MemTotal, Ui.Percent(s.MemUsed / s.MemTotal), size));
+        if (s.Battery is { } b) all.Add(Ring(s.Charging ? "Charging" : "Battery", b, Ui.Percent(b), size));
+        if (s.Fan is { } fan && all.Count < 4) all.Add(Ring("Fan", fan / 6000, Fan(fan), size));
+        if (s.Temp is { } temp && all.Count < 4) all.Add(Ring("Temperature", (temp - 30) / 70, $"{temp:0}°", size));
+        // Four in a row keep to the edges; fewer stand in the middle of their part.
+        if (all.Count < 4) { var few = W.Columns(0, [.. all]); few.VerticalAlignment = VerticalAlignment.Center; return few; }
+        var g = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (i > 0) g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(all[i], i * 2);
+            g.Children.Add(all[i]);
+        }
+        return g;
+    }
+
+    private static StackPanel Ring(string name, double value, string text, double size)
+    {
+        var number = Ui.Text(text, 15, null, FontWeights.SemiBold, Ui.Display);
+        (number.HorizontalAlignment, number.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        var label = W.Quiet(name);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        return W.Stack(4, new Grid { Width = size, Height = size, Children = { W.Ring(value, size, 5), number } }, label);
+    }
+
+    private static StatRow Stat(string name, double fraction, string value)
     {
         var row = new StatRow();
         row.Set(name, fraction, value);
-        _rows.Children.Add(row);
+        return row;
     }
 }

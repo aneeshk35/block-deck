@@ -155,7 +155,8 @@ internal abstract class FeatureView : ContentControl
         if (!ReferenceEquals(Content, content)) Content = content;
         // Buttons of rows that are gone: their keys hold process ids and the like, so they'd pile up for as long as the app runs.
         foreach (var gone in _kept.Keys.Where(k => k.StartsWith("confirm.", StringComparison.Ordinal) && !_asked.Contains(k)).ToList()) _kept.Remove(gone);
-        if (typing is { IsKeyboardFocused: false }) typing.Focus();
+        // New content only takes the keyboard once it has been laid out.
+        if (typing is { IsKeyboardFocused: false }) { if (!typing.IsVisible) UpdateLayout(); typing.Focus(); }
         _ticker?.Stop();
         if (!_live || Tick is not { } every) return;
         _ticker ??= NewTicker();

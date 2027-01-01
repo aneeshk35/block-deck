@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace GlassWidgets.Features.Day;
 
@@ -15,9 +16,9 @@ public sealed class DayDeskSelfTest : SelfTest
         american.DateTimeFormat.ShortTimePattern = "h:mm tt";
         static string List<T>(IEnumerable<T> v) => string.Join(",", v.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)));
         string Reply(double[] rain, int[]? codes = null) => $$"""
-            {"utc_offset_seconds":-21600,"current":{"time":{{start}},"temperature_2m":5.2,"weather_code":0,"is_day":0},
-            "daily":{"time":[1798351200,1798437600],"temperature_2m_max":[17.7,18.2],"temperature_2m_min":[5.1,1.1]},
-            "hourly":{"time":[{{List(Enumerable.Range(0, 13).Select(i => 1_798_434_000 + i * 3600))}}],"temperature_2m":[{{List(Enumerable.Range(0, 13))}}]},
+            {"utc_offset_seconds":-21600,"current":{"time":{{start}},"temperature_2m":5.2,"weather_code":0,"is_day":0,"apparent_temperature":3.1,"relative_humidity_2m":64,"wind_speed_10m":14},
+            "daily":{"time":[1798351200,1798437600],"temperature_2m_max":[17.7,18.2],"temperature_2m_min":[5.1,1.1],"weather_code":[61,3],"precipitation_probability_max":[80,null],"sunrise":[1798376600,1798463000],"sunset":[1798410000,1798496400]},
+            "hourly":{"time":[{{List(Enumerable.Range(0, 13).Select(i => 1_798_434_000 + i * 3600))}}],"temperature_2m":[{{List(Enumerable.Range(0, 13))}}],"weather_code":[2,61,61],"is_day":[0,0,0,1]},
             "minutely_15":{"time":[{{List(rain.Select((_, i) => start + i * 900))}}],"precipitation":[{{List(rain)}}],"weather_code":[{{List(codes ?? [.. rain.Select(r => r > 0 ? 61 : 0)])}}] } }
             """;
         string? Outlook(double[] rain, int[]? codes = null, double later = 0) => WeatherStore.Outlook(WeatherStore.Parse(J.Parse(Reply(rain, codes)), now)!, now.AddSeconds(later), american);
@@ -25,6 +26,11 @@ public sealed class DayDeskSelfTest : SelfTest
         var f = WeatherStore.Parse(J.Parse(Reply([0, 0])), now);
         Check(f is { High: 17.7, Low: 5.1, Celsius: 5.2, Day: false, Hours.Count: 13 }, "weather today");
         Equal(WeatherStore.Parse(J.Parse(Reply([0])), DateTime.UnixEpoch.AddSeconds(1_798_437_700))?.High, 18.2, "weather after midnight");
+        Check(f is { Days: [{ Low: 5.1, High: 17.7, Code: 61, Chance: 80 }, { Low: 1.1, Code: 3, Chance: null }], FeelsLike: 3.1, Humidity: 64, Wind: 14 } && f.Hours[0] is { Code: 2, Day: false } && f.Hours[3] is { Code: -1, Day: true }, "the coming days");
+        Equal(WeatherStore.Sun(f!, now), ("Sunrise", DateTime.UnixEpoch.AddSeconds(1_798_463_000)), "the sun's next turn");
+        Equal(WeatherStore.Sun(f!, now.AddDays(3)), null, "no sun past the data");
+        Equal((WeatherStore.Speed(14, new("US")), WeatherStore.Speed(14, new("GB")), WeatherStore.Speed(14, new("DE"))), ("9 mph", "9 mph", "14 km/h"), "wind");
+        Check(JsonSerializer.Deserialize<WeatherStore.Forecast>("""{"Fetched":"2026-01-01T00:00:00Z","Celsius":1,"Code":2,"Day":true,"High":null,"Low":null,"Hours":[{"Time":"2026-01-01T00:00:00Z","Celsius":1}],"Quarters":[],"UtcOffset":0}""") is { Days: null, Hours: [{ Code: -1, Day: true }] }, "a forecast saved before 1.1");
         Equal(WeatherStore.Parse(J.Parse("""{"error":true,"reason":"x"}"""), now), null, "weather error reply");
         Equal(WeatherStore.Parse(J.Parse("<html>"), now), null, "a page instead of weather");
         Check(WeatherStore.Parse(J.Parse("""{"current":{"temperature_2m":1,"weather_code":3},"hourly":{"time":[1,null],"temperature_2m":[1]},"minutely_15":{"time":[1,2]}}"""), now) is { High: null, Hours.Count: 1, Quarters.Count: 0 }, "weather with holes");
@@ -77,6 +83,11 @@ public sealed class DayDeskSelfTest : SelfTest
         // #767676 is the well-known lightest gray that passes on white.
         Check(Math.Abs(ColorMath.Contrast(new(0x76, 0x76, 0x76)).White - 4.54) < 0.01, "contrast gray");
         Equal((ColorMath.Ratio(4.49), ColorMath.Ratio(21)), ("4.4", "21.0"), "ratio rounds down");
+        foreach (var c in new Swatch[] { new(0x2F, 0x6F, 0xED), new(0, 0, 0), new(255, 255, 255) })
+        {
+            var shades = ColorMath.Shades(c, 9);
+            Check(shades.Count == 9 && shades.Contains(c) && shades.Zip(shades.Skip(1)).All(p => p.First.G >= p.Second.G), $"shades of {c}");
+        }
         Equal(new ColorPickerStore(true).Glance(DateTime.UtcNow).Caption, "#2F6FED", "sample color");
     }
 }

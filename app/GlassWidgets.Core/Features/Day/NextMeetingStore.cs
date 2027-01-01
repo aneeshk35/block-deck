@@ -59,7 +59,8 @@ public sealed class NextMeetingStore : WidgetStore
         Still = minute;
         Calendars = [new("", "Work", "Google Calendar", Trouble.None, minute, 0)];
         Meetings = [new("1", "Design review", minute.AddMinutes(12), minute.AddMinutes(42), 5, zoom), new("2", "Lunch with Maya", minute.AddMinutes(75), minute.AddMinutes(135)),
-            new("3", "Weekly planning", minute.AddMinutes(210), minute.AddMinutes(240), 8, zoom)];
+            new("3", "Weekly planning", minute.AddMinutes(210), minute.AddMinutes(240), 8, zoom), new("4", "One on one with Kenji", minute.AddMinutes(1440), minute.AddMinutes(1470), 2, zoom),
+            new("5", "Dentist", minute.AddMinutes(1560), minute.AddMinutes(1605)), new("6", "Demo day", minute.AddMinutes(1740), minute.AddMinutes(1800), 24, zoom)];
     }
 
     public override TimeSpan Interval => Calendars?.Any(c => c.Trouble == Trouble.Offline) == true ? WhenOffline : Between;
