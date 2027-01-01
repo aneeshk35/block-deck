@@ -4,11 +4,7 @@ namespace GlassWidgets.Features.Agents;
 /// apps and browser tabs, which it reads from the screen; here only the two that keep logs are counted, and it says so.</summary>
 public sealed class AIMonitorStore : AgentFeedStore
 {
-    public AIMonitorStore(bool sample) : base(sample, "aiMonitor")
-    {
-        _hidden = [.. Load("hidden", Array.Empty<string>())];
-        if (sample) Sessions = [Sessions[0], Sessions[1] with { State = AgentState.Working }, Sessions[0] with { Id = "d", Folder = @"C:\Code\mobile-app", Title = null }, Sessions[2]];
-    }
+    public AIMonitorStore(bool sample) : base(sample, "aiMonitor") => _hidden = [.. Load("hidden", Array.Empty<string>())];
 
     private readonly HashSet<string> _hidden;
 

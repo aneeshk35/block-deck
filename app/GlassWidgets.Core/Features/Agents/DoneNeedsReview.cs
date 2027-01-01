@@ -29,8 +29,8 @@ public sealed class DoneNeedsReviewStore : AgentFeedStore
             Notify = Load("notify", false);
             return;
         }
-        Sessions = [Sessions[2] with { Title = "Docs search" }, Sessions[1] with { State = AgentState.Idle, LastMessage = "The rate limiter is in place. Two tests still need a decision." }];
-        Items = [new("c", now.AddSeconds(-190), Sessions[0].Folder, false), new("b", now.AddSeconds(-1500), Sessions[1].Folder, true)];
+        Sessions = [Sample("a"), Sample("d"), Sample("c") with { Title = "Docs search" }, Sample("b") with { State = AgentState.Idle, LastMessage = "The rate limiter is in place. Two tests still need a decision." }, Sample("e") with { Title = "Button sizes" }];
+        Items = [.. new[] { ("c", 190, false), ("b", 1500, true), ("e", 2640, false) }.Select(i => new Item(i.Item1, now.AddSeconds(-i.Item2), Sample(i.Item1).Folder, i.Item3))];
     }
 
     public override bool RunsWhenCovered => true;
