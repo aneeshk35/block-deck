@@ -264,7 +264,7 @@ public sealed class SchoolWorkSelfTest : SelfTest
         Check(window.AskedFor[^1].StartsWith("https://other.example.org/HomeAccess") && !sent.Any(s => s.StartsWith("other")), "and the first one's cookies don't go there");
         w.LoadSample(Now);
         var board = new SchoolBoard(w.Home, w.Classroom, w.Data, 7, None, Now);
-        Check(board is { Certain: true, Missing.Count: 1, Due.Count: 4 }, "made-up data for the gallery");
+        Check(board is { Certain: true, Missing.Count: 1, Due.Count: 6 }, "made-up data for the gallery");
     }
 
     /// <summary>Whatever comes back, the check ends with a status. One that ended without would leave "checking", or yesterday's

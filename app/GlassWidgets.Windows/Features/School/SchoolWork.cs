@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using GlassWidgets.Features.School;
+using GlassWidgets.Windows.Features.Upkeep;
 
 namespace GlassWidgets.Windows.Features.School;
 
@@ -235,36 +236,125 @@ internal sealed class SchoolWorkView(SchoolWorkStore store) : FeatureView<School
 
     protected override UIElement Build()
     {
-        if (Store.Connection is not { } c)
-            return W.Frame(W.Header("schoolWork"), W.Hint("See what's due, what's missing and your grades, from Home Access Center and Google Classroom.", "Connect your school", OpenAccounts));
+        if (Store.Connection is not { } c) return Connect(Room.Medium);
         var now = Store.At(DateTime.UtcNow);
         var board = Store.Board(now);
-        if (board.Waiting) return W.Frame(W.Header("schoolWork"), Waiting("Reading your classes"));
+        if (board.Waiting) return W.Frame(W.Header("schoolWork"), Parts.Nothing(Room.Medium, "school", "Reading your classes"));
         var hasGrades = Store.ShowGrades && c.Home != null;
         var grades = hasGrades && Store.ShowingGrades;
         var tabs = hasGrades ? W.Tabs([(false, "Due"), (true, "Grades")], grades, on => Store.Show(on)) : null;
         return W.Frame(W.Header("schoolWork", tabs), grades ? Grades(board) : board.AllSignedOut ? SignedOut(board, now) : DueList(board, now));
     }
 
+    protected override UIElement? Build(Room room)
+    {
+        if (room == Room.Medium) return null;
+        if (Store.Connection is not { } c) return Connect(room);
+        var now = Store.At(DateTime.UtcNow);
+        var board = Store.Board(now);
+        if (board.Waiting) return W.Frame(W.Header("schoolWork"), Parts.Nothing(room, "school", "Reading your classes"));
+        return room == Room.Small ? Small(board, now) : Large(board, now, Store.ShowGrades && c.Home != null);
+    }
+
+    private static UIElement Connect(Room room) => W.Frame(W.Header("schoolWork"), Parts.Nothing(room, "school", room == Room.Small ? "See what's due" : "What's due, missing and graded",
+        "From Home Access Center and Google Classroom.", room == Room.Small ? "Connect" : "Connect your school", OpenAccounts));
+
+    // ---- Small: how much, and the first of it
+
+    private UIElement Small(SchoolBoard board, DateTime now)
+    {
+        // What's wrong with a source, in a word. The bigger shapes say it in full.
+        var notice = board.Notices.Count > 0 ? board.Notices[0] : null;
+        var warn = notice == null ? null : W.Flat(Icons.Make("warning", 12, Ui.Alert), () => { if (notice.Action is { } act) Do(act); }, notice.Text + (notice.Button != null ? ". " + notice.Button : ""));
+        if (warn != null) warn.ToolTip = notice!.Text + (notice.Button != null ? $". {notice.Button}" : "");
+        var header = W.Header("schoolWork", warn);
+        if (board.AllSignedOut) return W.Frame(W.Header("schoolWork"), Parts.Nothing(Room.Small, "signedOut", "Signed out", null, notice?.Button, () => { if (notice?.Action is { } act) Do(act); }, alert: true));
+        int missing = board.Missing.Count, due = board.Due.Count;
+        if (missing + due == 0)
+            return W.Frame(header, Nothing(board, Room.Small));
+        var first = missing > 0 ? board.Missing[0] : board.Due[0];
+        var week = board.Days == 7 ? "this week" : $"in {board.Days} days";
+        var words = Parts.Small(header, Parts.Big($"{(missing > 0 ? missing : due)}", missing > 0 ? " missing" : " due", 44, missing > 0 ? Ui.Alert : null), W.Strong(first.Title),
+            W.Quiet(missing > 0 ? due > 0 ? $"{due} more due {week}" : first.Course : Capital(SchoolText.Due(first, now)) + (first.Course.Length > 0 ? " · " + first.Course : "")));
+        words.ToolTip = SchoolText.Full(first);
+        return words;
+    }
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    // ---- Large: everything by when it's due with the grades under it, or every class with its bar
+
+    private UIElement Large(SchoolBoard board, DateTime now, bool hasGrades)
+    {
+        var grades = hasGrades && Store.ShowingGrades;
+        var header = W.Header("schoolWork", hasGrades ? W.Tabs([(false, "Due"), (true, "Grades")], grades, on => Store.Show(on)) : null);
+        if (grades) return W.Frame(header, AllGrades(board));
+        if (board.AllSignedOut)
+            return W.Frame(header, Parts.Over(Parts.Nothing(Room.Large, "signedOut", "You're signed out", "Sign in opens a window of this app, apart from your browser." + (board.ReadAt is { } at ? $" Last read {Ago(at, now)}." : ""), alert: true),
+                W.Stack(8, [Parts.Rule(), .. board.Notices.Take(2).Select(n => Parts.Tall(W.Split(W.Line(0, W.Strong(n.Text)), Button(n, prominent: true)), 22))])));
+        var notices = board.Notices.Take(2).ToList();
+        var under = notices.Count == 0 ? null : W.Stack(0, [.. notices.Select(Notice)]);
+        if (under != null) under.Margin = new Thickness(0, 8, 0, 0);
+        var room = Parts.LargeBody - notices.Count * 20 - (notices.Count == 0 ? 0 : 8);
+        if (board.Missing.Count + board.Due.Count == 0)
+            return W.Frame(header, Parts.Over(Parts.Over(Nothing(board, Room.Large), Glimpse(board, hasGrades, 4)), under));
+        // The lines of grades take what the work leaves, and always one.
+        int work = board.Missing.Count + board.Due.Count;
+        var lines = Math.Clamp((int)((room - 47 - 46 - work * 22) / 22), 1, 4);
+        var glimpse = Glimpse(board, hasGrades, lines);
+        if (glimpse != null) room -= glimpse.Height + 10;
+        // Plenty for the room there is; the rest is counted.
+        var items = board.Missing.Concat(board.Due).Take(14).ToList();
+        var due = board.Days == 7 ? "Due this week" : $"Due in the next {board.Days} days";
+        var list = Parts.Fill(room, 2, [.. items.Select(i => (i.NeedsYou ? "Missing" : due, Row(i, now, 0)))], n => Parts.More($"+{work - items.Count + n} more"));
+        return W.Frame(header, Parts.Over(Parts.Over(list, glimpse), under));
+    }
+
+    /// <summary>A few grades under the work, which open the rest. Its Height is set.</summary>
+    private FrameworkElement? Glimpse(SchoolBoard board, bool hasGrades, int lines)
+    {
+        if (!hasGrades || board.Grades.Count == 0) return null;
+        var cells = board.Grades.Take(lines * 2).Select(g => (UIElement)Cell(g)).ToList();
+        lines = (cells.Count + 1) / 2;
+        var title = Parts.Section("Grades", board.Average is { } a ? W.Number(HomeAccess.Number(a) + " average") : null, Icons.Make("chevronRight", 7, Ui.Tertiary));
+        var all = W.Flat(W.Stack(6, Parts.Rule(), new Border { Height = 0 }, title, W.Columns(20, W.Stack(2, [.. cells.Where((_, i) => i % 2 == 0)]), W.Stack(2, [.. cells.Where((_, i) => i % 2 == 1)]))), () => Store.Show(true), "See all your grades");
+        (all.HorizontalContentAlignment, all.Height) = (HorizontalAlignment.Stretch, 1 + 12 + 16 + 6 + lines * 22 - 2);
+        return all;
+    }
+
+    private UIElement AllGrades(SchoolBoard board)
+    {
+        var name = board.HomeNotice == null ? Store.Data.Student?.Name : null;
+        var under = board.HomeNotice == null && board.GradesAge == null && string.IsNullOrEmpty(name) ? null : Footer(null, board.HomeNotice, board.GradesAge, name);
+        if (board.Grades.Count == 0) return Parts.Over(Parts.Nothing(Room.Large, "school", board.GradesKnown ? "No grades yet this term" : board.Checking ? "Checking your grades" : "No grades have been read yet"), under);
+        FrameworkElement? hero = null;
+        if (board.Average is { } average)
+        {
+            var n = board.Grades.Count(g => g.Number != null);
+            hero = Parts.Tall(W.Split(Parts.Big(HomeAccess.Number(average), " average", 42), W.Quiet($"{n} {(n == 1 ? "class" : "classes")}")), 46);
+        }
+        var room = Parts.LargeBody - (hero == null ? 0 : 58) - (under == null ? 0 : 28);
+        var rows = Parts.Fill(room, 4, [.. board.Grades.Select(g => ("", Bar(g)))]);
+        var all = W.Flat(W.Stack(12, hero, rows), Store.OpenHome, "Open Home Access");
+        (all.HorizontalContentAlignment, all.VerticalAlignment, all.ToolTip) = (HorizontalAlignment.Stretch, VerticalAlignment.Top, "Open Home Access");
+        return Parts.Over(all, under);
+    }
+
+    /// <summary>A class with its average as a bar. Letters have no bar.</summary>
+    private static FrameworkElement Bar(SchoolGrade g)
+    {
+        var course = W.Strong(g.Course);
+        course.VerticalAlignment = VerticalAlignment.Center;
+        var number = W.Number(g.Average ?? "–", 13, g.Average == null ? Ui.Tertiary : Ui.Primary);
+        (number.Width, number.TextAlignment) = (38, TextAlignment.Right);
+        FrameworkElement? bar = g.Number is { } n ? W.MeterBar(n / 100) : null;
+        if (bar != null) bar.Width = 120;
+        var row = W.Split(course, bar, number);
+        AutomationProperties.SetName(row, $"{g.Course}: {g.Average ?? "no average yet"}");
+        return Parts.Tall(row, 24);
+    }
+
     internal static void OpenAccounts() => App.ShowMain("accounts");
-
-    private static UIElement Waiting(string title)
-    {
-        var line = W.Line(9, W.PulsingDot(), W.Strong(title));
-        line.VerticalAlignment = VerticalAlignment.Center;
-        return line;
-    }
-
-    /// <summary>`body` in the room above `under`.</summary>
-    private static UIElement Over(UIElement body, UIElement? under)
-    {
-        if (under == null) return body;
-        var d = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(under, Dock.Bottom);
-        d.Children.Add(under);
-        d.Children.Add(body);
-        return d;
-    }
 
     // ---- Signed out, nothing to show
 
@@ -295,17 +385,19 @@ internal sealed class SchoolWorkView(SchoolWorkStore store) : FeatureView<School
         var notices = board.Notices.Take(2).ToList();
         var under = notices.Count == 0 ? null : W.Stack(0, [.. notices.Select(Notice)]);
         var items = SchoolPlan.Top(board.Missing, board.Due, notices.Count == 2 ? 3 : 4);
-        if (items.Count == 0) return Over(board.Checking ? Waiting("Checking what's due") : Empty(board), under);
+        if (items.Count == 0) return Parts.Over(Nothing(board, Room.Medium), under);
         var rest = board.Missing.Count + board.Due.Count - items.Count;
         // Four rows and a line about a source only fit close together.
-        return Over(W.Stack(notices.Count == 0 ? 5 : 2, [.. items.Select((item, i) => Row(item, now, i == items.Count - 1 ? rest : 0))]), under);
+        return Parts.Over(W.Stack(notices.Count == 0 ? 5 : 2, [.. items.Select((item, i) => Row(item, now, i == items.Count - 1 ? rest : 0))]), under);
     }
 
-    private static UIElement Empty(SchoolBoard board) => board switch
+    /// <summary>Never "nothing due" unless that's known.</summary>
+    private static UIElement Nothing(SchoolBoard board, Room room) => board switch
     {
-        { Certain: true } => W.Empty("check", "Nothing due", $"For the next {board.Days} days."),
-        { Covered: { } site } => W.Empty("info", $"Nothing due in {site}", $"For the next {board.Days} days."),
-        _ => W.Empty("question", "Couldn't check what's due", "It's checked again every 10 minutes."),
+        { Checking: true } => Parts.Nothing(room, "school", "Checking what's due"),
+        { Certain: true } => Parts.Nothing(room, "check", "Nothing due", $"For the next {board.Days} days."),
+        { Covered: { } site } => room == Room.Small ? Parts.Nothing(room, "info", "Nothing due", $"In {site}. The rest wasn't checked.") : Parts.Nothing(room, "info", $"Nothing due in {site}", $"For the next {board.Days} days."),
+        _ => Parts.Nothing(room, "question", room == Room.Small ? "Couldn't check" : "Couldn't check what's due", "It's checked again every 10 minutes."),
     };
 
     private FrameworkElement Row(SchoolItem item, DateTime now, int more)
@@ -393,7 +485,7 @@ internal sealed class SchoolWorkView(SchoolWorkStore store) : FeatureView<School
         {
             var words = Ui.Text(board.GradesKnown ? "No grades yet this term." : board.Checking ? "Checking your grades." : "No grades have been read yet.", 12, Ui.Secondary);
             words.VerticalAlignment = VerticalAlignment.Center;
-            return Over(words, under);
+            return Parts.Over(words, under);
         }
         var gap = under == null ? 5 : 2;
         var cells = board.Grades.Take(board.Grades.Count > 8 ? 7 : 8).Select(g => (UIElement)Cell(g)).ToList();
@@ -404,7 +496,7 @@ internal sealed class SchoolWorkView(SchoolWorkStore store) : FeatureView<School
         }
         var all = W.Flat(W.Columns(18, W.Stack(gap, [.. cells.Take(4)]), W.Stack(gap, [.. cells.Skip(4)])), Store.OpenHome, "Open Home Access");
         (all.HorizontalContentAlignment, all.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Top);
-        return Over(all, under);
+        return Parts.Over(all, under);
     }
 
     private static FrameworkElement Cell(SchoolGrade g)

@@ -46,7 +46,9 @@ public sealed class PromptQueueStore : WidgetStore
             var (now, folder) = (DateTime.UtcNow, @"C:\code\storefront");
             (Installed, Going, Folder) = (true, true, folder);
             Items = [new("1", "Add tests for the cart totals", folder, ItemState.Running, Started: now.AddSeconds(-260)), new("2", "Tidy up the README", folder), new("3", "Find unused CSS", folder),
-                new("4", "List slow database queries", folder, ItemState.Done, "Three queries take over 200 ms.", now.AddSeconds(-900), now.AddSeconds(-300))];
+                new("5", "Write docs for the search endpoint", @"C:\code\api-server"), new("6", "Update the changelog", folder),
+                new("4", "List slow database queries", folder, ItemState.Done, "Three queries take over 200 ms.", now.AddSeconds(-900), now.AddSeconds(-300)),
+                new("7", "Check the forms for missing labels", folder, ItemState.Done, "Added labels to four fields.", now.AddSeconds(-1700), now.AddSeconds(-900))];
             return;
         }
         Folder = Load<string?>("folder", null);

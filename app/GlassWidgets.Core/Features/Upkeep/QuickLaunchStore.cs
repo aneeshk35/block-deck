@@ -16,7 +16,7 @@ public sealed class QuickLaunchStore : WidgetStore
         _picked = Folder != null;
         if (!sample) return;
         (HasClaude, HasCodex, CanBackground) = (true, true, true);
-        (Folder, Recents) = (@"C:\code\storefront", [@"C:\code\storefront", @"C:\code\api-server"]);
+        (Folder, Recents) = (@"C:\code\storefront", [.. new[] { "storefront", "api-server", "docs-site", "mobile-app", "design-system", "billing" }.Select(n => @"C:\code\" + n)]);
         Draft = "Fix the flaky checkout test";
     }
 
