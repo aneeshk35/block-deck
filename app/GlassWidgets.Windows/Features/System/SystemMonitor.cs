@@ -18,7 +18,7 @@ internal sealed class SystemGroup : IFeatureGroup
 }
 
 /// <summary>CPU, memory, disk and network speed, read every 2 seconds.</summary>
-internal sealed class SystemStore(bool sample, string kind) : WidgetStore(sample, kind)
+internal class SystemStore(bool sample, string kind) : WidgetStore(sample, kind)
 {
     private readonly WindowsStatus _reader = new();
     public double Cpu { get; private set; } = sample ? 0.34 : 0;
@@ -36,6 +36,9 @@ internal sealed class SystemStore(bool sample, string kind) : WidgetStore(sample
     /// <summary>Nothing has been read yet.</summary>
     public bool Waiting => MemoryTotal <= 0;
 
+    /// <summary>For a store that shows more than this. Reads it off the UI thread and returns what puts it in place.</summary>
+    protected virtual Action? More() => null;
+
     public override async Task Refresh()
     {
         // Speeds are measured between two readings. With none, or one from before the widget was covered, take one now.
@@ -44,8 +47,10 @@ internal sealed class SystemStore(bool sample, string kind) : WidgetStore(sample
         _read = DateTime.UtcNow;
         var disk = DiskUsed;
         try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!); disk = 1 - (double)d.AvailableFreeSpace / d.TotalSize; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var more = More();
         Publish(() =>
         {
+            more?.Invoke();
             (Cpu, MemoryUsed, MemoryTotal, DiskUsed, Down, Up) = (s.Cpu, s.MemUsed, s.MemTotal, disk, s.Down, s.Up);
             History.Add(Down);
             if (History.Count > 40) History.RemoveAt(0);

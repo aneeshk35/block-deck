@@ -24,33 +24,57 @@ internal sealed class ModelBoardView : FeatureView<ModelBoardStore>
 
     protected override TimeSpan? Tick => TimeSpan.FromMinutes(10);
 
+    protected override UIElement Build() => Build(Room)!;
+
     /// <summary>On something clear, so the pointer counts as resting here between the rows too.</summary>
-    protected override UIElement Build() => new Grid { Background = Brushes.Transparent, Children = { List(DateTime.UtcNow) } };
+    protected override UIElement? Build(Room room) => new Grid { Background = Brushes.Transparent, Children = { room == Room.Small ? Newest(DateTime.UtcNow) : List(room, DateTime.UtcNow) } };
 
-    private UIElement List(DateTime now)
+    /// <summary>The newest model and its price.</summary>
+    private UIElement Newest(DateTime now)
     {
-        var header = W.Header("modelBoard", W.Tabs([(BoardTab.New, "New"), (BoardTab.Retiring, "Retiring")], Store.Tab, Store.SetTab));
-        if (Store.Models.Count == 0)
-            return W.Frame(header, Store.Failed ? W.Hint("Couldn't reach OpenRouter's model list.", "Try again", Store.RefreshNow) : W.Hint("Getting the model list"));
+        var fresh = Store.NewCount;
+        var header = W.Header("modelBoard", fresh > 0 ? M.Tip(W.Number($"{fresh} new", 10.5, Ui.Primary), "New since your pointer last rested here") : null);
+        if (Store.Shown.FirstOrDefault() is not { } m) return NothingYet(Room.Small, header);
+        var name = W.Wrapped(m.Name, 17, null, 2);
+        (name.FontWeight, name.FontFamily) = (FontWeights.SemiBold, Ui.Display);
+        var end = W.Stack(0, W.Number(m.PriceText, 14, Ui.Primary), W.Quiet($"{ModelsPrice.Context(m.Context)} context"));
+        return M.Tip(M.Whole(W.Frame(header, M.Ends(W.Stack(2, name, W.Quiet($"{m.Maker}, {ModelsWords.Ago(m.Created, now)}")), end), 9), () => OpenIn.Url(m.Page), $"{m.Name}, {m.PriceText}"), About(m));
+    }
 
+    private UIElement NothingYet(Room room, FrameworkElement header) =>
+        Store.Models.Count > 0 ? M.Ask(room, header, "star", "No models here", "Nothing from the makers you picked. Change them in this widget's options.")
+        : Store.Failed ? M.Ask(room, header, "star", "No reply", "Couldn't reach OpenRouter's public list of models.", "Try again", Store.RefreshNow) : M.Ask(room, header, "star", "Getting the list", "Every model on OpenRouter, newest first");
+
+    private UIElement List(Room room, DateTime now)
+    {
+        var large = room == Room.Large;
+        var header = W.Header("modelBoard", W.Tabs([(BoardTab.New, "New"), (BoardTab.Retiring, "Retiring")], Store.Tab, Store.SetTab));
+        if (Store.Shown.Count == 0) return NothingYet(room, header);
         var retiring = Store.Tab == BoardTab.Retiring;
         var models = retiring ? ModelBoardStore.Retiring(Store.Shown, now) : Store.Shown;
-        UIElement list = models.Count == 0
-            ? W.Hint(retiring ? "No shutdowns announced." : "Nothing from the makers you picked.")
-            : W.Stack(1, [.. models.Take(4).Select(m => retiring ? RetiringRow(m, now) : NewRow(m, now))]);
-        var note = !retiring ? "Dollars per million tokens, in / out" : models.Count > 4 ? $"+{models.Count - 4} more. Dates can still move." : "Dates can still move.";
+        if (models.Count == 0) return M.Ask(room, header, "check", "No shutdowns announced", "Models with a date to go show up here, soonest first.");
+        var most = large ? 10 : 4;
+        var rows = models.Take(most).Select(m => (UIElement)(retiring ? RetiringRow(m, now) : NewRow(m, now))).ToList();
+        var more = models.Count > most ? $"+{models.Count - most} more" : null;
+        var note = !retiring ? large ? $"{models.Count} models, prices per million tokens" : "Dollars per million tokens, in / out" : more != null ? more + ". Dates can still move." : "Dates can still move.";
         var age = Store.UpdatedAt is { } at && now - at > ModelsCatalog.Stale ? W.Quiet($"list is {DateText.Short(at, now)} old") : null;
-        return W.Frame(header, M.Ends(list, W.Split(W.Quiet(note), age)), 6);
+        if (!large) return W.Frame(header, M.Ends(W.Stack(1, [.. rows]), W.Split(W.Quiet(note), age)), 6);
+        var names = W.Split(W.Quiet(retiring ? "Model" : "Model and maker"), retiring ? W.Line(0, W.Quiet("last day"), M.Cell("left", 40)) : W.Line(0, M.Cell("in / out", 72), M.Cell("context", 41), M.Cell("age", 29)));
+        foreach (var t in ((StackPanel)((StackPanel)names.Children[0]).Children[0]).Children.OfType<TextBlock>()) (t.FontWeight, t.FontFamily) = (FontWeights.Normal, Ui.Font);
+        DockPanel.SetDock(names, Dock.Top);
+        var body = new DockPanel { Children = { names, M.Share(25.5, rows) } };
+        return W.Frame(header, M.Ends(body, W.Split(W.Quiet(note), age)), 12);
     }
 
     private FrameworkElement NewRow(ModelsEntry m, DateTime now)
     {
         // Without a dot of its own a row still leaves room for one, so the names line up.
         var mark = Store.IsNew(m) ? Mark.Colored(Ui.Primary) : Store.NewCount > 0 ? Mark.Colored(Brushes.Transparent) : null;
-        var tip = $"{m.Maker} {m.Name}: {m.PriceText} per million tokens in and out, {ModelsPrice.Context(m.Context)} context" + (m.Tiers.Count > 0 ? ", more for long prompts" : "") + (m.Varies ? ", changes by time of day" : "");
-        return W.Row(m.Name, m.Maker, mark, onClick: () => OpenIn.Url(m.Page), tip: tip,
-            trailing: W.Line(0, M.Cell(m.PriceText, 72, Ui.Primary, atLeast: true), M.Cell(ModelsPrice.Context(m.Context), 35), M.Cell(DateText.Short(m.Created, now), 29)));
+        return W.Row(m.Name, m.Maker, mark, onClick: () => OpenIn.Url(m.Page), tip: About(m),
+            trailing: W.Line(0, M.Cell(m.PriceText, 72, Ui.Primary, atLeast: true), M.Cell(ModelsPrice.Context(m.Context), Room == Room.Large ? 41 : 35), M.Cell(DateText.Short(m.Created, now), 29)));
     }
+
+    private static string About(ModelsEntry m) => $"{m.Maker} {m.Name}: {m.PriceText} per million tokens in and out, {ModelsPrice.Context(m.Context)} context" + (m.Tiers.Count > 0 ? ", more for long prompts" : "") + (m.Varies ? ", changes by time of day" : "");
 
     private static FrameworkElement RetiringRow(ModelsEntry m, DateTime now)
     {

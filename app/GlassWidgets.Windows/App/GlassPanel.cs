@@ -18,8 +18,8 @@ internal sealed class GlassPanel : Grid
     /// <summary>The corner to drag for another size. Hidden until the pointer is on the widget.</summary>
     public Border Grip { get; } = MakeGrip();
 
-    /// <summary>`bare`: the content goes right up to the edge.</summary>
-    public GlassPanel(double width, double height, bool simple, double tint, double scale = 1, bool bare = false)
+    /// <summary>`bare`: the content goes right up to the edge. `clear`: no glass at all, only the content on the wallpaper.</summary>
+    public GlassPanel(double width, double height, bool simple, double tint, double scale = 1, bool bare = false, bool clear = false)
     {
         _padding = simple || bare ? 0 : 16;
         _glass = new Border
@@ -29,9 +29,9 @@ internal sealed class GlassPanel : Grid
             Effect = new BlurEffect { Radius = 22, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality },
         };
         // Kept as a picture with its soft edge, so a widget that redraws often doesn't blur it again each time.
-        Children.Add(new Border { Child = _glass, CacheMode = new BitmapCache() });
+        if (!clear) Children.Add(new Border { Child = _glass, CacheMode = new BitmapCache() });
         // Brighter at the top left, like light catching glass.
-        Children.Add(new Border
+        if (!clear) Children.Add(new Border
         {
             Margin = new Thickness(Edge + 1), CornerRadius = new CornerRadius(25), BorderThickness = new Thickness(1), IsHitTestVisible = false,
             BorderBrush = new LinearGradientBrush(Color.FromArgb(50, 255, 255, 255), Color.FromArgb(4, 255, 255, 255), new Point(0, 0), new Point(0.8, 1)),

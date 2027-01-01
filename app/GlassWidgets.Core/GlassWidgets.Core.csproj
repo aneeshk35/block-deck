@@ -7,4 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>GlassWidgets</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- So the app's self-tests can put a store in any state and look at the drawing. -->
+    <InternalsVisibleTo Include="BlockDeck" />
+  </ItemGroup>
 </Project>

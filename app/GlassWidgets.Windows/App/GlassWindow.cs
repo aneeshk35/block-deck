@@ -44,7 +44,7 @@ internal sealed class GlassWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         UseLayoutRounding = true;
         var scale = WidgetSizes.Scale(simple, span);
-        _glass = new GlassPanel(span.X, span.Y, simple, tint, scale, feature.Spec.Fluid && !simple);
+        _glass = new GlassPanel(span.X, span.Y, simple, tint, scale, feature.Spec.Edgeless && !simple, feature.Spec.Bare);
         Width = _glass.Width;
         Height = _glass.Height;
         _glass.Show(simple ? feature.Simple(false) : feature.Detailed(false, WidgetSizes.RoomOf(span)), scale);

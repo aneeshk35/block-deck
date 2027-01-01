@@ -46,7 +46,10 @@ public sealed class CreditsLeftStore : KeyedStore
         if (sample)
         {
             var now = DateTime.UtcNow;
-            State = CreditsState.Empty with { Rows = [new(CreditProvider.OpenRouter, 42.18, 4.4, At: now), new(CreditProvider.Xai, 18.5, 0.6, At: now), new(CreditProvider.Runpod, 96.02, 3.1, At: now)] };
+            // Two weeks of readings going down at about that pace, with one top-up.
+            List<CreditReading> Past(double left, double perDay, double topUp = 0) => [.. Enumerable.Range(0, 15).Select(i => 14 - i).Select(ago =>
+                new CreditReading(now.AddDays(-ago), left + perDay * ago * (1 + 0.12 * Math.Sin(ago * 1.7)) - (ago > 8 ? topUp : 0)))];
+            State = CreditsState.Empty with { Readings = new() { ["OpenRouter"] = Past(42.18, 4.4, 30), ["Xai"] = Past(18.5, 0.6), ["Runpod"] = Past(96.02, 3.1) }, Rows = [new(CreditProvider.OpenRouter, 42.18, 4.4, At: now), new(CreditProvider.Xai, 18.5, 0.6, At: now), new(CreditProvider.Runpod, 96.02, 3.1, At: now)] };
             Loaded = true;
             return;
         }
@@ -246,6 +249,15 @@ public sealed class CreditsLeftStore : KeyedStore
         var stale = r is { Problem: not null, At: { } at } ? ModelsWords.Old(at, now) : null;
         return new(Money(dollars), stale ?? (Rows.Count > 1 ? Title(r.Provider) + (low ? " is low" : "") : Outlook(r)), Alert: low);
     }
+
+    /// <summary>Everything that's left, at the providers that stop when it's gone. Null when none of them answered yet.</summary>
+    public double? Total => Rows.Any(r => r is { Dollars: not null, Invoiced: false }) ? Rows.Where(r => !r.Invoiced).Sum(r => r.Dollars ?? 0) : null;
+
+    /// <summary>The balance over the last two weeks, oldest first. Empty until there are enough readings for a line.</summary>
+    public List<double> History(CreditProvider p) => State.Readings.GetValueOrDefault(p.ToString()) is { Count: > 2 } list ? [.. list.Select(r => Math.Max(0, r.Dollars))] : [];
+
+    /// <summary>"$4.40 a day", or null while that isn't known.</summary>
+    public static string? Speed(CreditRow r) => r.PerDay is > 0.0001 and var d ? Money(d) + " a day" : null;
 
     /// <summary>Under the only provider.</summary>
     public static string Line(CreditRow r, DateTime now) =>

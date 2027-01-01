@@ -97,7 +97,9 @@ public sealed class ModelBoardStore : WidgetStore
         Models =
         [
             M("Kimi K3.2 Flash", "MoonshotAI", 1, 0.3, 1.2, 1_048_576), M("Claude Opus 5.6", "Anthropic", 5, 4, 20, 1_000_000), M("Claude Sonnet 5.6", "Anthropic", 5, 2, 10, 1_000_000),
-            M("INTELLECT-4", "Prime Intellect", 8, 0.1, 0.4, 1_048_576), M("Codestral 2508", "Mistral", 400, 0.3, 0.9, 256_000, 4), M("GPT-4.1 Mini", "OpenAI", 600, 0.4, 1.6, 1_047_576, 18),
+            M("INTELLECT-4", "Prime Intellect", 8, 0.1, 0.4, 1_048_576), M("Qwen3.8 Max", "Qwen", 12, 1.2, 6, 262_144), M("Devstral 4", "Mistral", 17, 0.4, 2, 256_000),
+            M("Nemotron 4 Nano", "NVIDIA", 21, 0, 0, 128_000), M("Command B", "Cohere", 26, 2.5, 10, 256_000), M("MiniMax M4", "MiniMax", 33, 0.3, 1.2, 1_000_000), M("GLM 5.5 Air", "Z.ai", 38, 0.2, 1.1, 131_072),
+            M("Codestral 2508", "Mistral", 400, 0.3, 0.9, 256_000, 4), M("GPT-4.1 Mini", "OpenAI", 600, 0.4, 1.6, 1_047_576, 18), M("Command R7B", "Cohere", 720, 0.0375, 0.15, 128_000, 31), M("Qwen2.5 Coder", "Qwen", 760, 0.06, 0.15, 128_000, 45),
         ];
         Seen = now.AddDays(-6);
         UpdatedAt = now;

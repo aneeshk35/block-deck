@@ -17,7 +17,11 @@ public sealed class TokenCounterStore : WidgetStore
     {
         _modelId = Load<string?>("model", null);
         if (!sample) return;
-        Models = [new("anthropic/claude-opus-5.6", "Claude Opus 5.6", "Anthropic", DateTime.UtcNow, 4, 20, 1_000_000)];
+        Models =
+        [
+            new("anthropic/claude-opus-5.6", "Claude Opus 5.6", "Anthropic", DateTime.UtcNow, 4, 20, 1_000_000), new("sample/qwen", "Qwen3.8 Max", "Qwen", DateTime.UtcNow, 1.2, 6, 262_144),
+            new("sample/mistral", "Devstral 4", "Mistral", DateTime.UtcNow, 0.4, 2, 256_000), new("sample/kimi", "Kimi K3.2 Flash", "MoonshotAI", DateTime.UtcNow, 0.3, 1.2, 1_048_576), new("sample/glm", "GLM 5.5 Air", "Z.ai", DateTime.UtcNow, 0.2, 1.1, 131_072),
+        ];
         Counted = new("handbook.md", TokenEstimate.Of(string.Concat(Enumerable.Range(0, 1240).Select(i => $"Section {i % 10}: the quick brown fox jumps over the lazy dog.\n"))));
     }
 
@@ -73,6 +77,10 @@ public sealed class TokenCounterStore : WidgetStore
     /// <summary>The ones with a price per token, biggest makers first.</summary>
     public List<(string Name, List<ModelsEntry> Models)> Makers =>
         [.. Models.Where(m => m.Input > 0 || m.Output > 0).GroupBy(m => m.Maker).Select(g => (Name: g.Key, Models: g.ToList())).OrderByDescending(g => g.Models.Count).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>What the same text costs as a prompt with the newest model of other makers, the ones with the most models first.</summary>
+    public List<(ModelsEntry Model, double Cost)> Elsewhere(int most) => Counted is not { } counted ? [] :
+        [.. Makers.Where(m => m.Name != Model?.Maker).Select(m => m.Models.FirstOrDefault(e => e.Input > 0)).OfType<ModelsEntry>().Take(most).Select(m => (m, m.InputCost(counted.Estimate.Tokens(m.Maker))))];
 
     // ---- Counting. All of these are called on the UI thread.
 

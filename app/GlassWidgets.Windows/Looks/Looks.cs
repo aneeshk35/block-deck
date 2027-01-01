@@ -95,6 +95,9 @@ static class Core {
     }
     public static string Current() { try { return S(LookFile.Read(File.ReadAllText(StateFile)), "current", ""); } catch (Exception) { return ""; } }
 
+    /// <summary>The accent colour of the look that's on, as "255,200,90", or null.</summary>
+    public static string AccentNow() { try { var c = Current(); return c == "" ? null : S(LookFile.Read(File.ReadAllText(Path.Combine(Looks, c, "theme.json"))), "accent", null); } catch (Exception) { return null; } }
+
     public static void Locked(Action a) { if (!Locked(20000, a)) throw new Exception("another switch is still running"); }
     public static bool Locked(int ms, Action a) { using (var m = new Mutex(false, "BlockDeckSwitch" + Test)) { bool got; try { got = m.WaitOne(ms); } catch (AbandonedMutexException) { got = true; } if (!got) return false; try { a(); return true; } finally { m.ReleaseMutex(); } } }
     public static void Apply(Theme t) { Locked(() => ApplyNow(t)); }

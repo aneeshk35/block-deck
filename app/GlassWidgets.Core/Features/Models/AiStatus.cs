@@ -178,6 +178,19 @@ public sealed class AiStatusStore : WidgetStore
         return Resting is { } s ? $"{Title(s)} has planned upkeep" : "All working";
     }
 
+    /// <summary>The state of everything in two words, and a sentence about it.</summary>
+    public (string Title, string Detail, bool Alert) Headline(DateTime now)
+    {
+        if (Health.Count == 0) return ("Checking", "Reading each status page", false);
+        var bad = Services.Where(s => Bad(LevelOf(s))).ToList();
+        if (bad.Count > 1) return ($"{bad.Count} in trouble", string.Join(", ", bad.Select(Title)), true);
+        if (Worst is { } worst) return ($"{Title(worst.Service)} {(worst.Health.Level == AiLevel.Outage ? "is down" : "issues")}", worst.Health.Title ?? "Its status page reports trouble", true);
+        if (UnknownCount == Services.Count) return ("No reply", CheckedAt is { } at ? $"Last reply {ModelsWords.Ago(at, now)}" : "No status page answered yet", false);
+        if (UnknownCount > 0) return ("Working", $"{UnknownCount} didn't reply", false);
+        if (Resting is { } s) return ("Upkeep", $"{Title(s)} has planned upkeep", false);
+        return ("All working", "No problems reported", false);
+    }
+
     public override Glance Glance(DateTime now)
     {
         var levels = Services.Select(LevelOf).ToList();
