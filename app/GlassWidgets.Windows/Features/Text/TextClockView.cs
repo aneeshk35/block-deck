@@ -8,7 +8,7 @@ using GlassWidgets.Features.Day;
 
 namespace GlassWidgets.Windows.Features.Text;
 
-/// <summary>The day in huge letters, the date under it in the accent colour, and the time. The large shape adds the month.</summary>
+/// <summary>The day in huge letters, the date under it in the accent colour, and the time. The large shape adds the month, and the extra large one goes across half a screen.</summary>
 internal sealed class TextClockView(TextClockStore store) : FeatureView<TextClockStore>(store)
 {
     protected override TimeSpan? Tick => DayClock.ToNextMinute(DateTime.UtcNow);
@@ -23,12 +23,24 @@ internal sealed class TextClockView(TextClockStore store) : FeatureView<TextCloc
         var day = DayClock.Date(now, small ? "ddd" : "dddd").TrimEnd('.').ToUpper(culture);
         var date = small ? DayClock.DayMonth(now) : $"{DayClock.DayMonth(now, full: true)}, {DayClock.Date(now, "yyyy")}";
         var accent = Store.Style.Brush(Store.Look);
-        var width = WidgetSizes.Of(room).X - 4;
+        var width = (Giant ? WidgetSizes.Giant.Span : WidgetSizes.Of(room)).X - 4;
+        if (Giant) return Across(width, day, date, DayClock.Full(now), accent);
         return Store.Style.Pixel ? Pixel(room, width, day, date, DayClock.Full(now), accent, now) : Clean(room, width, day, date, DayClock.Full(now), accent, now);
     }
 
     /// <summary>A made-up time, for drawings.</summary>
     public DateTime? Now { get; init; }
+
+    /// <summary>As it was in the first look: the day as wide as it gets.</summary>
+    private UIElement Across(double width, string day, string date, string time, Brush accent)
+    {
+        if (!Store.Style.Pixel)
+            return TextStyle.Shade(Centered(W.Stack(8, new Letters(day, Face.Light, Letters.Fit(day, Face.Light, width - 12, 110, 0.2), Ui.Primary, 0.2),
+                new Letters(date.ToUpper(DayClock.Gregorian()), Face.Semilight, 25, accent, 0.26), new Letters(time, Face.Light, 38, Ui.White(0.94), 0.08))));
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        return Centered(W.Stack(16, new Letters(day, Face.Pixel, Letters.Whole(Letters.Fit(day, Face.Pixel, width, 120, 0.125), dpi), Ui.Primary, 0.125),
+            new Letters(date, Face.Pixel, Letters.Whole(32, dpi), accent), new Letters($"- {time} -", Face.Pixel, Letters.Whole(32, dpi), Ui.Primary)));
+    }
 
     private UIElement Pixel(Room room, double width, string day, string date, string time, Brush accent, DateTime now)
     {
@@ -49,7 +61,7 @@ internal sealed class TextClockView(TextClockStore store) : FeatureView<TextCloc
         return TextStyle.Shade(Centered(all));
     }
 
-    private static StackPanel Centered(StackPanel all)
+    internal static StackPanel Centered(StackPanel all)
     {
         foreach (FrameworkElement e in all.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
         all.VerticalAlignment = VerticalAlignment.Center;

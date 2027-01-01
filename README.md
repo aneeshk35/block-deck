@@ -1,6 +1,6 @@
 # BlockDeck
 
-Living wallpapers, 65 desktop widgets and one button that hides every window. For Windows 10 and 11.
+Living wallpapers, 66 desktop widgets and one button that hides every window. For Windows 10 and 11.
 
 ![A desktop with the Aurora Village look and widgets on it](docs/pictures/desktop.jpg)
 

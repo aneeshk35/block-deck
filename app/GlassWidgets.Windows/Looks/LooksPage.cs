@@ -14,7 +14,7 @@ using GlassWidgets.Windows.Looks;
 
 namespace GlassWidgets.Windows;
 
-/// <summary>Every look with its picture: click one to switch. Rain, the dock and adding your own are on top.</summary>
+/// <summary>Every look with its picture: click one to switch. Rain and adding your own are on top.</summary>
 internal sealed class LooksPage : StackPanel
 {
     private const string Still = "Still pictures";
@@ -31,7 +31,7 @@ internal sealed class LooksPage : StackPanel
         _page = MainWindow.Framed("Looks", "Click one to switch. Moving looks pause while windows cover your screens or a full-screen game runs.", _notice, _tools, _tabs, _status, _grid);
         Children.Add(_page);
         Fill();
-        // Another copy, the dock or a shortcut can switch looks too.
+        // Another copy or a shortcut can switch looks too.
         Loaded += (_, _) => { if (Window.GetWindow(this) is { } w) w.Activated += Again; };
         Unloaded += (_, _) => { foreach (var w in Application.Current.Windows.OfType<MainWindow>()) w.Activated -= Again; };
     }
@@ -46,7 +46,7 @@ internal sealed class LooksPage : StackPanel
     }
 
     private void Again(object? sender, EventArgs e) { if (!_busy && State() != _shown) Fill(); }
-    private static string State() { try { return Core.Current() + string.Join("|", Core.Themes().Select(t => t.id + t.rain + t.widgets)); } catch (Exception) { return ""; } }
+    private static string State() { try { return Core.Current() + string.Join("|", Core.Themes().Select(t => t.id + t.rain)); } catch (Exception) { return ""; } }
 
     /// <summary>Switching takes a moment, and asks Windows things that only work on a thread like this one.</summary>
     public static void Run(Action work, Action<string?> done)
@@ -105,14 +105,11 @@ internal sealed class LooksPage : StackPanel
         var wet = all.Where(t => t.mode != "restore").ToList();
         var every = O.Button("Rain on all", () => Do("Letting it rain on every look…", () => Core.SetRainOnAll(true)), enabled: wet.Any(t => !t.rain));
         var nowhere = O.Button("Rain off on all", () => Do("Stopping the rain on every look…", () => Core.SetRainOnAll(false)), enabled: wet.Any(t => t.rain));
-        var dock = O.Choice([("clean", "Clean"), ("blockdeck", "Blocks"), ("none", "None")], now?.widgets is "clean" or "blockdeck" ? now.widgets : "none", k => Do("Changing the dock…", () => Core.SetWidgets(k)), "Dock");
-        dock.IsEnabled = mine;
-        var skins = Core.Skins;
         var back = old != null && old != now ? O.Button("Back to my old setup", () => Do("Bringing your own wallpaper back…", () => Core.Apply(old))) : null;
         _tools.Content = O.CardOf(W.Stack(12,
-            W.Split(Row(W.Line(10, Ui.Text("Rain on glass", 13), rain), new Border { Width = 2 }, every, nowhere, skins ? new Border { Width = 8 } : null, skins ? W.Line(10, Ui.Text("Dock", 13), dock) : null),
+            W.Split(Row(W.Line(10, Ui.Text("Rain on glass", 13), rain), new Border { Width = 2 }, every, nowhere),
                 O.Button("Previous", () => Do("Switching…", () => Core.Step(-1))), O.Button("Next", () => Do("Switching…", () => Core.Step(1)))),
-            Row(O.Button("Find a photo on Unsplash…", Unsplash), O.Button("Add a picture or video…", Add), skins ? O.Button("Fix the dock's place", () => Do("Moving the dock…", Core.Snap)) : null, O.Button("Open the looks folder", () => OpenIn.Folder(Path.Combine(Core.Root, "themes"))), back)));
+            Row(O.Button("Find a photo on Unsplash…", Unsplash), O.Button("Add a picture or video…", Add), O.Button("Open the looks folder", () => OpenIn.Folder(Path.Combine(Core.Root, "themes"))), back)));
         if (!Core.Writable) _tools.IsEnabled = _grid.IsEnabled = false;
 
         var tabs = new List<string> { "All" };

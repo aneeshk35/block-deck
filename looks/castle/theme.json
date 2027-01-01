@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Block worlds",
  "accent": "255,226,170",
- "widgets": "blockdeck",
  "rain": false,
  "order": 11,
  "credit": "Made for BlockDeck."

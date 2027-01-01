@@ -49,6 +49,7 @@ internal sealed class GlassWindow : Window
         Width = _glass.Width;
         Height = _glass.Height;
         _glass.Show(simple ? feature.Simple(false) : feature.Detailed(false, WidgetSizes.RoomOf(span)), scale);
+        if (_glass.Holder.Child is FeatureView view) view.Fit(span);
         Content = _glass;
         MouseEnter += (_, _) => { if (WidgetManager.Current is { Settings.Locked: false }) _glass.Grip.Visibility = Visibility.Visible; };
         MouseLeave += (_, _) => { if (!_glass.Grip.IsMouseCaptured) _glass.Grip.Visibility = Visibility.Collapsed; };
@@ -99,7 +100,7 @@ internal sealed class GlassWindow : Window
 
     private void Shape(Span span)
     {
-        if (_glass.Holder.Child is FeatureView view) view.Room = WidgetSizes.RoomOf(span);
+        if (_glass.Holder.Child is FeatureView view) view.Fit(span);
         _glass.Resize(span.X, span.Y, WidgetSizes.Scale(Simple, span));
         (Width, Height) = (_glass.Width, _glass.Height);
     }
@@ -108,7 +109,7 @@ internal sealed class GlassWindow : Window
     public static System.Drawing.Point? PointerForTest { get; set; }
     public Border GripForTest => _glass.Grip;
 
-    /// <summary>Dragging the corner: the widget takes each of its three shapes as the pointer gets there, as on a phone.</summary>
+    /// <summary>Dragging the corner: the widget takes each of its shapes as the pointer gets there, as on a phone.</summary>
     private void FollowGrip()
     {
         Point from = default;
@@ -132,7 +133,7 @@ internal sealed class GlassWindow : Window
             if (!dragging) return;
             e.Handled = true;
             var to = Pointer();
-            var next = WidgetSizes.Closest(Span.X + to.X - from.X, Span.Y + to.Y - from.Y);
+            var next = WidgetSizes.Closest(Feature.Spec, Span.X + to.X - from.X, Span.Y + to.Y - from.Y);
             if (next == shape) return;
             shape = next;
             Shape(shape);

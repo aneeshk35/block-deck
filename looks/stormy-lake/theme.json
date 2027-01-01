@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Rain",
  "accent": "150,208,232",
- "widgets": "clean",
  "rain": true,
  "order": 15,
  "photo": {

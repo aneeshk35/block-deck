@@ -45,6 +45,8 @@ internal sealed class TextSelfTest : SelfTest
                 void Draw(string what, Func<FeatureView> make) => Models.ShapeSheet.Draw($"text-{what}-{lettering}-{name}", make, p => Check(false, p), () => Check(true, what), wallpaper, bare: true);
                 var style = new TextStyle(lettering);
                 Draw("clock", () => { var s = new TextClockStore(true); s.SetStyle(style); return new TextClockView(s) { Now = night }; });
+                Draw("calendar", () => { var s = new TextClockStore(true, "textCalendar"); s.SetStyle(style); return new TextCalendarView(s) { Now = night }; });
+                Draw("calendar6", () => { var s = new TextClockStore(true, "textCalendar"); s.SetStyle(style); return new TextCalendarView(s) { Now = new DateTime(2026, 8, 30, 18, 0, 0, DateTimeKind.Utc) }; });
                 Draw("stats", () => { var s = new TextStatsStore(true); s.SetStyle(style); return new TextStatsView(s) { Made = (night, up) }; });
                 if (name == "dark") Draw("waiting", () => { var s = new TextStatsStore(false); s.SetStyle(style); return new TextStatsView(s) { Made = (night, up) }; });
             }

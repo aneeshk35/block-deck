@@ -58,20 +58,6 @@ internal sealed class LooksSelfTest : SelfTest
         Equal(made["rain"].ToString()!, "True", "switches read like before");
         Equal(made["order"].ToString()!, "7", "numbers too");
         Equal((string)((Dictionary<string, object>)made["monitors"])[@"\\?\DISPLAY#X&1{e6}"], "a.png", "and what's nested");
-        Equal(Core.Used("clean").ToList(), ["CleanDock"], "only the dock comes from Rainmeter");
-        Equal(Core.Used("blockdeck").ToList(), ["Hotbar"], "the hotbar in the block looks");
-        Equal(Core.Used("none").Length, 0, "or nothing");
-        // No Rainmeter, Rainmeter alone, and both.
-        var rm = Folder("rainmeter");
-        var exe = Path.Combine(rm, "Rainmeter.exe");
-        Check(!Core.HasSkins(exe, rm), "no Rainmeter");
-        File.WriteAllText(exe, "");
-        Check(!Core.HasSkins(exe, rm), "Rainmeter without the dock");
-        Directory.CreateDirectory(Path.Combine(rm, "BlockDeck", "@Resources"));
-        File.WriteAllText(Path.Combine(rm, "BlockDeck", "@Resources", "Theme.inc"), "");
-        Check(Core.HasSkins(exe, rm), "with the dock");
-        File.Delete(exe);
-        Check(!Core.HasSkins(exe, rm), "skins left behind without Rainmeter");
     }
 
     private void Folders()
@@ -277,7 +263,7 @@ internal sealed class LooksSelfTest : SelfTest
         Same(own, "A", a, "each screen's own picture");
         Same(own, "B", b, "also without an ending");
         Same(own, "a screen from later", a, "a new screen gets the first");
-        Equal(own!.mode + own.widgets + own.raw["position"], "restorenone3", "how it was placed");
+        Equal(own!.mode + own.raw["position"], "restore3", "how it was placed");
         var again = new FakeWall();
         foreach (var x in Core.Restored(own, again.Screens)) again.Set(x.Key, x.Value);
         Check(again.Now.Values.All(File.Exists), "and it can all be put back");

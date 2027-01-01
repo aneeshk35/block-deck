@@ -46,6 +46,10 @@ internal abstract class FeatureView : ContentControl
     /// <summary>The shape it has now.</summary>
     public Room Room { get => _room; set { if (_room == value) return; _room = value; Queue(); } }
     private Room _room;
+    /// <summary>It has the extra size only some widgets have. Its room is Large then.</summary>
+    public bool Giant { get => _giant; set { if (_giant == value) return; _giant = value; Queue(); } }
+    private bool _giant;
+    public void Fit(Span span) { Room = WidgetSizes.RoomOf(span); Giant = span == WidgetSizes.Giant.Span; }
     private GlanceView? _glance;
 
     private UIElement Compose()

@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Scenery",
  "accent": "255,206,128",
- "widgets": "clean",
  "rain": false,
  "order": 20,
  "photo": {

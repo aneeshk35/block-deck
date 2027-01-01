@@ -129,10 +129,10 @@ internal static class ShapeSheet
     {
         var row = new WrapPanel { Width = 1060, Background = backdrop ?? Offscreen.Backdrop };
         var views = new List<(FeatureView View, Room Room)>();
-        foreach (var size in WidgetSizes.All)
+        foreach (var size in name.StartsWith("text-clock", StringComparison.Ordinal) ? WidgetSizes.For(WidgetCatalog.Find("textClock")!) : WidgetSizes.All)
         {
             var view = make();
-            view.Room = size.Room;
+            view.Fit(size.Span);
             var glass = new GlassPanel(size.Span.X, size.Span.Y, false, AppSettings.DefaultTint, bare: bare, clear: bare);
             glass.Show(view);
             row.Children.Add(glass);

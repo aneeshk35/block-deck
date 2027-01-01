@@ -36,7 +36,7 @@ internal sealed class AppSettings
     public bool IsSimple(string kind) => WidgetCatalog.Find(kind) is not { Bare: true } and not { OneLook: true } && (LookOverrides.TryGetValue(kind, out var simple) ? simple : SimpleLook);
 
     /// <summary>The widgets that bring back BlockDeck's first look.</summary>
-    public static readonly string[] TextKinds = ["textClock", "textStats"];
+    public static readonly string[] TextKinds = ["textClock", "textStats", "textCalendar"];
     /// <summary>The original text look is on.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool TextLook => TextKinds.All(Enabled.Contains);
 

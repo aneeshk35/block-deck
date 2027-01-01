@@ -71,7 +71,7 @@ internal static class Icons
         "modelBoard" => "star", "tokenCounter" => "calculator", "localModels" => "database", "llmPulse" => "pulse", "nextMeeting" => "video", "focusSession" => "bell",
         "multiTimer" => "stopwatch", "timeZones" => "globe", "clock" => "clock", "screenshots" => "picture", "clipHistory" => "paste", "colorPicker" => "eyedropper",
         "audioSwitcher" => "speaker", "onAir" => "mic", "weather" => "cloudy", "cloudContext" => "cloud", "remoteBox" => "server", "connection" => "wifi",
-        "diskRescue" => "disk", "schoolWork" => "school", "blockDeck" => "layers", "textClock" => "clock", "textStats" => "gauge", _ => "apps",
+        "diskRescue" => "disk", "schoolWork" => "school", "blockDeck" => "layers", "textClock" => "clock", "textCalendar" => "calendar", "textStats" => "gauge", _ => "apps",
     };
 
     public static FrameworkElement Make(string name, double size = 12, Brush? color = null) => Drawn.TryGetValue(name, out var shape) ? new Viewbox

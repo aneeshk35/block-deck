@@ -104,10 +104,12 @@ internal static class Offscreen
         {
             var f = FeatureRegistry.Find(p[0])!;
             var at = p[2].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            var size = WidgetSizes.All.First(x => x.Room.ToString().StartsWith(p[1], StringComparison.OrdinalIgnoreCase));
+            var size = WidgetSizes.For(f.Spec).First(x => x.Name.Equals(p[1], StringComparison.OrdinalIgnoreCase));
             var scale = WidgetSizes.Scale(false, size.Span);
             var panel = new GlassPanel(size.Span.X, size.Span.Y, false, AppSettings.DefaultTint, scale, f.Spec.Edgeless, f.Spec.Bare) { OwnGlass = false };
-            panel.Show(f.Detailed(true, size.Room), scale);
+            var view = f.Detailed(true, size.Room);
+            view.Fit(size.Span);
+            panel.Show(view, scale);
             Canvas.SetLeft(panel, at[0] - GlassPanel.Edge);
             Canvas.SetTop(panel, at[1] - GlassPanel.Edge);
             desk.Children.Add(panel);
@@ -168,11 +170,12 @@ internal static class Offscreen
         {
             var row = new WrapPanel { Width = 1060, Background = Backdrop };
             var views = new List<(FrameworkElement View, Span Span)>();
-            foreach (var size in WidgetSizes.All)
+            foreach (var size in WidgetSizes.For(f.Spec))
             {
                 var scale = WidgetSizes.Scale(plain, size.Span);
                 var glass = new GlassPanel(size.Span.X, size.Span.Y, plain, AppSettings.DefaultTint, scale, f.Spec.Edgeless && !plain, f.Spec.Bare);
                 FrameworkElement view = plain ? f.Simple(true) : f.Detailed(true, size.Room);
+                if (view is FeatureView shaped) shaped.Fit(size.Span);
                 glass.Show(view, scale);
                 row.Children.Add(glass);
                 views.Add((view, size.Span));
@@ -334,7 +337,7 @@ internal static class Offscreen
             foreach (var k in kinds)
             {
                 var w = Shown().First(x => x.Feature.Kind == k);
-                foreach (var size in WidgetSizes.All)
+                foreach (var size in WidgetSizes.For(w.Feature.Spec))
                 {
                     m.SetSpan(w, size.Span);
                     await Task.Delay(330);
@@ -355,7 +358,7 @@ internal static class Offscreen
         for (var i = 0; i < 40; i++)
         {
             var w = Shown()[random.Next(kinds.Length)];
-            var sizes = WidgetSizes.All;
+            var sizes = WidgetSizes.For(w.Feature.Spec);
             m.SetSpan(w, sizes[random.Next(sizes.Count)].Span);
             if (i % 10 == 9) { await Task.Delay(330); m.Arrange((Arrangement)random.Next(Enum.GetValues<Arrangement>().Length)); if (m.ArrangeNote != null) Say("note: " + m.ArrangeNote); await Task.Delay(400); continue; }
             await Task.Delay(330);

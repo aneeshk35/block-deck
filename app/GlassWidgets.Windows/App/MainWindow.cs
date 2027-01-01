@@ -138,7 +138,7 @@ internal sealed class MainWindow : Window
             O.CardOf(O.Stack(O.Title("Look"),
                 O.Pick("Every widget", [(false, "Detailed"), (true, "Simple")], s.SimpleLook, m.SetSimpleLook, "Simple shows one big number or shape per widget. Click a widget for the rest."),
                 O.Pick("Lettering of the simple look", SimpleFont.All.Select(f => (f.Id, f.Title)), s.SimpleFont, m.SetSimpleFont),
-                O.Setting("Original text look", "The day in huge letters and your PC's numbers as plain text, straight on the wallpaper. Right-click either one for its lettering and color.",
+                O.Setting("Original text look", "The day in huge letters, your PC's numbers and the month as plain text, straight on the wallpaper. Right-click any of them for its lettering, color and size.",
                     O.Button(s.TextLook ? "Turn off" : "Turn on", () => m.SetTextLook(!s.TextLook))))),
             O.CardOf(O.Stack(O.Title("Glass"),
                 O.Setting("Darkness", "Lighter glass shows more of your wallpaper. Darker glass is easier to read on busy wallpapers.", dark))),
@@ -170,11 +170,10 @@ internal sealed class MainWindow : Window
     public static void Pages(string dir, Action<FrameworkElement, string, double> save, Action<string> problem)
     {
         using var m = new WidgetManager(new AppSettings { Version = 2 });
-        // The last ones as they are beside the Glass Widgets app, and with the Rainmeter dock.
-        foreach (var (id, kind) in AllPages.Select(p => (p.Id, "")).Concat([("looks", "-looks-only"), ("general", "-looks-only"), ("looks", "-dock")]))
+        // The last ones as they are beside the Glass Widgets app.
+        foreach (var (id, kind) in AllPages.Select(p => (p.Id, "")).Concat([("looks", "-looks-only"), ("general", "-looks-only")]))
         {
             App.LooksOnly = kind == "-looks-only";
-            Looks.Core.SkinsForTest = kind == "-dock";
             try
             {
                 var page = new Border { Child = Make(id, App.LooksOnly ? null : m), Padding = new Thickness(28), Background = O.Page, Width = 830 };
@@ -185,7 +184,6 @@ internal sealed class MainWindow : Window
             catch (Exception e) { problem($"{id}{kind}: {e}"); }
         }
         App.LooksOnly = false;
-        Looks.Core.SkinsForTest = null;
         // The page inside Looks: before there's a key, with photos, with none, and when Unsplash says no.
         foreach (var (kind, count, status) in new[] { ("-key", 12, 200), ("", 12, 200), ("-none", 0, 200), ("-limit", 12, 403), ("-narrow", 12, 200) })
         {

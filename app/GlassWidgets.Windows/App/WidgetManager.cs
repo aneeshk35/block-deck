@@ -146,8 +146,8 @@ internal sealed class WidgetManager : IDisposable
     }
 
     /// <summary>
-    /// BlockDeck's first look: the day at the top in the middle and the numbers in the corner. Both on, or both off. The first
-    /// time each goes to the free spot closest to where it was back then.
+    /// BlockDeck's first look: the day in huge letters across the top of the main screen, the numbers in the corner and the month
+    /// at the bottom of the other one. All on, or all off. The first time each goes to the free spot closest to where it was back then.
     /// </summary>
     public void SetTextLook(bool on)
     {
@@ -155,11 +155,20 @@ internal sealed class WidgetManager : IDisposable
         {
             if (on && !Settings.Positions.ContainsKey(PlaceKey(kind)))
             {
-                var screen = Screens()[0];
-                var span = SpanOf(kind);
+                var screens = Screens();
+                var screen = kind == "textClock" ? screens[0] : screens.Skip(1).OrderByDescending(s => s.Height).FirstOrDefault(screens[0]);
                 var grid = new DesktopGrid(screen);
-                var old = new Box(kind == "textStats" ? screen.X : screen.X + (screen.Width - span.X) / 2, screen.Y, span.X, span.Y);
-                if (grid.Nearest(old, span, grid.TakenBy(_windows.Values.Select(w => w.Frame))) is { } cell && grid.Frame(cell, span) is var spot) Settings.Positions[PlaceKey(kind)] = [spot.X, spot.Y];
+                var taken = grid.TakenBy(_windows.Values.Select(w => w.Frame));
+                // As big as it was, or the biggest there's room for.
+                foreach (var span in WidgetSizes.For(WidgetCatalog.Find(kind)!).Reverse().Select(s => s.Span).Where(s => s.Area > 4))
+                {
+                    var old = new Box(kind == "textStats" ? screen.X : screen.X + (screen.Width - span.X) / 2, kind == "textCalendar" ? screen.Bottom - span.Y : screen.Y, span.X, span.Y);
+                    if (!grid.Holds(span) || grid.Nearest(old, span, taken) is not { } cell) continue;
+                    var spot = grid.Frame(cell, span);
+                    Keep(kind, span);
+                    Settings.Positions[PlaceKey(kind)] = [spot.X, spot.Y];
+                    break;
+                }
             }
             SetOn(kind, on);
         }
@@ -289,7 +298,7 @@ internal sealed class WidgetManager : IDisposable
                 Glide(moves, 0.25);
                 break;
             }
-            var smaller = WidgetSizes.All.Select(s => s.Span).Where(s => s.Area < span.Area && s.Area > old.Area).OrderByDescending(s => s.Area).Cast<Span?>().FirstOrDefault();
+            var smaller = WidgetSizes.For(w.Feature.Spec).Select(s => s.Span).Where(s => s.Area < span.Area && s.Area > old.Area).OrderByDescending(s => s.Area).Cast<Span?>().FirstOrDefault();
             if (smaller is not { } next) { w.SetSpan(old); span = old; break; }
             span = next;
         }
@@ -338,7 +347,7 @@ internal sealed class WidgetManager : IDisposable
     {
         ClosePeek();
         ArrangeNote = null;
-        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Span, up) ?? p.Value.Span : WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple));
+        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Feature.Spec, p.Value.Span, up) ?? p.Value.Span : WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple));
         var held = 0;
         Dictionary<string, (int, Box Frame)> targets;
         while (true)
@@ -577,7 +586,7 @@ internal sealed class WidgetManager : IDisposable
 
     /// <summary>"Size  S M L", with the one it has lit up.</summary>
     public static StackPanel SizeChips(WidgetSpec spec, bool simple, Span now, Action<Span> pick) =>
-        W.Line(5, [.. WidgetSizes.All.Select(s =>
+        W.Line(5, [.. WidgetSizes.For(spec).Select(s =>
         {
             var chip = W.Chip(s.Name, () => pick(s.Span), prominent: s.Span == now, tip: WidgetSizes.Title(s.Name));
             (chip.Height, chip.MinWidth, chip.HorizontalContentAlignment) = (22, 32, HorizontalAlignment.Center);

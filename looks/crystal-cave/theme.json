@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Block worlds",
  "accent": "72,90,234",
- "widgets": "clean",
  "rain": false,
  "order": 35,
  "credit": "Made for BlockDeck. Every block and texture is drawn by code; no game files."

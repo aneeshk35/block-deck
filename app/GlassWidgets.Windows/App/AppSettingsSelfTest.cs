@@ -27,9 +27,9 @@ internal sealed class AppSettingsSelfTest : SelfTest
         Check(kept.Contains("\"Sizes\":{\"clock\":[8,6]}") && kept.Contains("\"Later\":{\"a\":[1,\"x\"]}"), "what other versions saved stays");
         var text = Read("""{"Version":2,"SimpleLook":true,"Enabled":["textClock","clock"]}""");
         Check(!text.TextLook && text.IsSimple("clock") && !text.IsSimple("textClock"), "the text widgets have one look");
-        text.Enabled.Add("textStats");
+        text.Enabled.AddRange(["textStats", "textCalendar"]);
         text.Save();
-        Check(text.TextLook && !File.ReadAllText(path).Contains("TextLook"), "the original text look is those two being on");
+        Check(text.TextLook && !File.ReadAllText(path).Contains("TextLook"), "the original text look is those three being on");
         var vinyl = Read("""{"Version":2,"Enabled":["clock","vinyl"],"Positions":{"vinyl":[10,20],"simple.vinyl":[3,4]},"Sizes":{"vinyl":[8,8]},"LookOverrides":{"vinyl":true}}""");
         Equal(vinyl.Enabled, ["clock", "lanternRoom"], "the vinyl player became the Lantern Room");
         Check(vinyl.Positions["lanternRoom"] is [3, 4] && vinyl.Sizes["lanternRoom"] is [8, 8], "in the place it was seen in");

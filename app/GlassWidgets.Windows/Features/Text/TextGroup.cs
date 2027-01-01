@@ -17,6 +17,7 @@ internal sealed class TextGroup : IFeatureGroup
     public IEnumerable<Feature> Features { get; } =
     [
         Feature.Of("textClock", s => new TextClockStore(s), s => new TextClockView(s), s => TextStyle.Options(s.Style, s.SetStyle)),
+        Feature.Of("textCalendar", s => new TextClockStore(s, "textCalendar"), s => new TextCalendarView(s), s => TextStyle.Options(s.Style, s.SetStyle)),
         Feature.Of("textStats", s => new TextStatsStore(s), s => new TextStatsView(s), s => TextStyle.Options(s.Style, s.SetStyle)),
     ];
 }
@@ -54,10 +55,10 @@ internal sealed record TextStyle(string Lettering = "pixel", string Accent = "go
     public static FrameworkElement Shade(FrameworkElement e) { e.Effect = new DropShadowEffect { BlurRadius = 7, ShadowDepth = 1.5, Direction = 270, Opacity = 0.6, RenderingBias = RenderingBias.Quality }; return e; }
 }
 
-/// <summary>Nothing but the style: the time comes from the clock.</summary>
+/// <summary>Nothing but the style: the time and the month come from the clock.</summary>
 internal sealed class TextClockStore : WidgetStore
 {
-    public TextClockStore(bool sample) : base(sample, "textClock") => Style = Load("style", new TextStyle());
+    public TextClockStore(bool sample, string kind = "textClock") : base(sample, kind) => Style = Load("style", new TextStyle());
 
     public TextStyle Style { get; private set; }
     /// <summary>The accent of the look that's on, when that's the colour to use.</summary>
