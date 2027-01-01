@@ -9,14 +9,14 @@ After that it stays by the clock (the small icon, maybe behind the arrow). Click
 
 LOOKS
 Switch:          click a picture. Tabs sort them. "Still pictures" holds the plain photos; Next and Previous skip those.
-Rain on glass:   the switch adds rain to whichever look is on. Moving looks pause while windows cover your screens or a full-screen game runs.
+Rain on glass:   each look has its own switch, the drop on its picture. Moving looks pause while windows cover your screens or a full-screen game runs.
 Add your own:    "Add a picture or video". For full sharpness, use one at least as big as your screens together.
 Remove one:      "Open the looks folder" and delete its folder.
 
 WIDGETS
 Turn on or off:  Widgets page, or right-click the icon by the clock.
 Move:            drag it.
-Resize:          point at it and drag the bottom right corner, or right-click it and pick S, M, L or XL.
+Resize:          point at it and drag the bottom right corner, or right-click it and pick S, M or L.
 All at once:     Appearance > Size and Clean Up.
 Glass Widgets:   if that app is running when BlockDeck starts, it keeps the widgets and BlockDeck does looks and Hide all.
 

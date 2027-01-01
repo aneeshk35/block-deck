@@ -18,7 +18,7 @@ Living wallpapers, 66 desktop widgets and one button that hides every window. Fo
 
 You need 64-bit Windows 11, or Windows 10 version 2004 or later. You don't need to install .NET or anything else.
 
-1. Download a zip from [Releases](https://github.com/aneeshk35/block-deck/releases): the full one (about 700 MB, every
+1. Download a zip from [Releases](https://github.com/aneeshk35/block-deck/releases): the full one (about 920 MB, every
    look) or the lite one (about 190 MB, six looks).
 2. Unzip it and put the `BlockDeck` folder somewhere you can write to, such as `C:\Users\<you>\BlockDeck`. Not in Program
    Files, because BlockDeck keeps its looks and settings next to itself.
@@ -34,7 +34,7 @@ menu. General > Start with Windows brings your look and widgets back after a res
 
 ## Looks
 
-![The twelve looks made for BlockDeck](docs/pictures/looks.jpg)
+![Twelve of the looks made for BlockDeck](docs/pictures/looks.jpg)
 
 Click a picture to put it on. It spreads over all your screens. Previous and Next go through the looks and skip still
 pictures you added yourself. Moving looks pause while windows cover your screens or a full-screen game runs.
@@ -81,6 +81,9 @@ Turn them on in the Widgets page or from the icon by the clock.
 
 - **Move** one by dragging it.
 - **Resize** it by dragging its bottom right corner, or right-click it and pick S, M or L.
+- **BlockDeck originals** are at the top of the page: the day in huge letters, your PC's numbers as lines of text and a block
+  calendar, straight on the wallpaper. "Turn all on" puts all three where the first BlockDeck had them. Right-click one for
+  pixel or clean lettering and its color.
 - **All at once:** Appearance has Smaller and Bigger for every widget, a simple look, Clean Up to put them in order, and a
   lock for their positions.
 
