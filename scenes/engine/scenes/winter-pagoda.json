@@ -1,0 +1,9 @@
+{
+ "name": "Winter Pagoda",
+ "category": "Block worlds",
+ "rain": false,
+ "order": 43,
+ "spp": 800,
+ "fx": "#define SWAY 2.6\n#define WATER .8\n#define WIND .6\n#define STARLIGHT .7\n#define LIGHTS .6\n#define GLOW .6\n#define GLOWCOLOR float3(1.,.56,.22)\n#define FOG .34\n#define FOGCOLOR float3(.34,.46,.74)\n#define FOGBAND(y) smoothstep(.34,.52,y)*smoothstep(.72,.58,y)\n#define SMOKE PLUME(938.,846.,330.,60.)\n#define SMOKECOLOR float3(.62,.70,.88)\n#define BLOCKSNOW .9\nfloat3 floors(float3 c,float2 p,float4 m,float4 z);\n#define OVER(c,p,m,z) floors(c,p,m,z)",
+ "after": "// bedtime in the pagoda: every two minutes or so its floors go dark one by one from the top, and come back from below\nstatic const float2 FL[5]={float2(925.,1030.),float2(826.,902.),float2(727.,803.),float2(631.,706.),float2(538.,612.)};\nfloat3 floors(float3 c,float2 p,float4 m,float4 z){if(abs(p.x-2205.)>190.||p.y<530.||p.y>1035.)return c;float k=frac(t/140.)*140.;[unroll]for(int i=1;i<5;i++){float off=smoothstep(0.,1.4,k-72.-(4-i)*4.)*(1.-smoothstep(0.,1.4,k-102.-i*4.));float b=smoothstep(FL[i].x-6.,FL[i].x+4.,p.y)*smoothstep(FL[i].y+6.,FL[i].y-4.,p.y);c=lerp(c,c*float3(.12,.13,.20)+float3(.055,.07,.15),off*b*smoothstep(.0,.16,z.g)*smoothstep(190.,150.,abs(p.x-2205.)));}return c;}"
+}

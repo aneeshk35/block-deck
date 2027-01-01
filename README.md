@@ -6,7 +6,7 @@ Living wallpapers, 65 desktop widgets and one button that hides every window. Fo
 
 *Drawn from a look and widgets with made-up data, not a screenshot.*
 
-- **Looks.** 55 wallpapers across all your screens, and all of them move: leaves sway, lakes ripple, fog pours through
+- **Looks.** 77 wallpapers across all your screens, and all of them move: leaves sway, lakes ripple, fog pours through
   valleys, a black hole bends the stars, traffic flies through a city in the rain.
 - **Rain on glass.** Every look has its own switch for raindrops.
 - **Photos from Unsplash.** Search free photos in the app and click one to make it a look.

@@ -1,0 +1,11 @@
+{
+ "name": "First Light",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "218,150,181",
+ "widgets": "clean",
+ "rain": false,
+ "order": 30,
+ "credit": "Made for BlockDeck. Every block and texture is drawn by code; no game files."
+}

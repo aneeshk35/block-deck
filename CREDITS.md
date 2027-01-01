@@ -95,6 +95,7 @@ Everything in these looks is original, made with code and Blender. The scripts a
 | Neon Rain (`neonrain`) | An invented city, modelled in Blender. The signs are an invented script |
 | Above the Clouds (`cloudsea`) | Rocks, meadow and clouds made in Blender and by code |
 | Christmas Village (`village`), Aurora Village (`aurora`), Sakura Lake (`sakura`), Skylands (`skylands`), Autumn Castle (`castle`), Lush Cave (`lush`), Nether Fortress (`nether`) | Block worlds. Worlds, textures and light all come from code |
+| Autumn Gorge (`autumn-gorge`), Bamboo Shrine (`bamboo-shrine`), Birch Rain (`birch-rain`), Coral Garden (`coral-garden`), Crystal Cave (`crystal-cave`), Ember Coast (`volcano-night`), First Light (`alpine-peaks`), Giant Woods (`giant-woods`), Golden Windmill (`windmill-gold`), Harbour Morning (`harbour-morning`), Lavender Hills (`lavender-hills`), Mesa Sunset (`mesa-sunset`), Mushroom Hollow (`mushroom-hollow`), Neon Koi Street (`neon-alley`), Oasis Temple (`oasis-temple`), Pumpkin Village (`pumpkin-village`), River City Dusk (`river-city`), Rooftop Garden (`rooftop-garden`), Spring Temple (`jungle-falls`), Void City (`void-city`), Winter Pagoda (`winter-pagoda`), Wisteria Canal (`wisteria-canal`) | Block worlds, each built, textured and lit by code |
 
 The app, its icon and the moving parts of every look (`look.hlsl`) were made for BlockDeck too. The desktop widgets come from
 [Glass Widgets](https://github.com/aneeshk35/glass-widgets), by the same author.

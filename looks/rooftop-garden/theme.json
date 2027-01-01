@@ -1,0 +1,11 @@
+{
+ "name": "Rooftop Garden",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "219,166,143",
+ "widgets": "clean",
+ "rain": false,
+ "order": 46,
+ "credit": "Made for BlockDeck. Every block and texture is drawn by code; no game files."
+}

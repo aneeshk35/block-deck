@@ -1,17 +1,17 @@
 <!doctype html><meta charset="utf-8"><title>voxel path tracer</title><body style="margin:0;background:#111;color:#ddd;font:14px monospace"><div id="s">starting</div><canvas id="c"></canvas>
-<script src="blocks.js"></script><script src="hd.js"></script><script src="scenes.js"></script><script>{ const s = new URLSearchParams(location.search).get("scene"); if (typeof SCENES !== "undefined" && !SCENES[s]) document.write("<script src=\"scenes/" + s + ".js\"><\/script>"); }</script>
+<script src="blocks.js"></script><script src="hd.js"></script><script src="more.js"></script><script src="scenes.js"></script><script>{ const s = new URLSearchParams(location.search).get("scene"); if (typeof SCENES !== "undefined" && !SCENES[s]) document.write("<script src=\"scenes/" + s + ".js\"><\/script>"); }</script>
 <script>
 // ?scene=aurora&cam=wide&w=1920&h=1080&spp=600&out=name
-const Q = new URLSearchParams(location.search), scene = Q.get('scene') || 'aurora', camN = Q.get('cam') || 'span', RW = +Q.get('w') || 960, RH = +Q.get('h') || 540, SPP = +Q.get('spp') || 64, OUT = Q.get('out') || 'test', LAY = Q.get('layers') === '1';
+const Q = new URLSearchParams(location.search), scene = Q.get('scene') || 'aurora', camN = Q.get('cam') || 'span', RW = +Q.get('w') || 960, RH = +Q.get('h') || 540, SPP = +Q.get('spp') || 64, OUT = Q.get('out') || 'test', LAY = Q.get('layers') === '1', FXM = Q.get('fx') === '1';
 const say = m => { document.getElementById('s').textContent = m; fetch('/log', { method: 'POST', body: m }); };
-window.onerror = (m, f, l) => say('ERROR ' + m + ' @' + l);
+window.onerror = (m, f, l) => say('ERROR ' + m + ' @' + l); window.onunhandledrejection = e => say('ERROR ' + (e.reason && e.reason.stack || e.reason));
 const VS = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 const FS = `#version 300 es
 precision highp float;precision highp int;precision highp usampler3D;precision highp sampler2DArray;precision highp sampler2D;
 uniform usampler3D V,C;uniform sampler2DArray T,TN;uniform sampler2D MT,BX,LT,A0,A1;
 uniform vec2 R;uniform vec3 pc;uniform int F,NL,SKY;uniform vec3 cp,cx,cy,cz,sd,sc,lamp;uniform vec4 fog;uniform float fv,foc,ap,sr,nk;
-${LAY?'layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;uniform sampler2D A2,A3;vec3 LA=vec3(0),LB=vec3(0);':'layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;'}
+${LAY?'layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;uniform sampler2D A2,A3;vec3 LA=vec3(0),LB=vec3(0);':'layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;'+(FXM?'layout(location=2) out vec4 o2;uniform sampler2D A2;':'')}
 const bool LAY=${LAY};int LG=0;vec3 LL=vec3(0);
 const vec3 WD=vec3(${W}.,${H}.,${D}.);
 uvec4 S;void rs(){S=S*1664525u+1013904223u;S.x+=S.y*S.w;S.y+=S.z*S.x;S.z+=S.x*S.y;S.w+=S.y*S.z;S^=S>>16u;S.x+=S.y*S.w;S.y+=S.z*S.x;S.z+=S.x*S.y;S.w+=S.y*S.z;}
@@ -23,6 +23,13 @@ vec3 sky(vec3 d,bool cam){
  float y=max(d.y,0.);vec3 c;
  if(SKY==3)return mix(vec3(.30,.045,.02),vec3(.10,.012,.012),smoothstep(-.2,.6,d.y));
  if(SKY==4)return vec3(.75,.95,1.15)*(1.+.6*y);
+ if(SKY==6){ // clear night, moon where the sun would be
+  c=mix(vec3(.045,.075,.16),vec3(.007,.013,.045),pow(clamp(y*1.5,0.,1.),.55))+vec3(.05,.04,.06)*exp(-y*11.);float cl=smoothstep(.52,.80,fb(d.xz/(d.y+.25)*1.5+5.))*smoothstep(.02,.2,d.y);c=mix(c,vec3(.05,.07,.13),cl*.6);
+  if(cam){vec2 g=vec2(atan(d.x,d.z)*150.,d.y*190.);vec2 i=floor(g);float q=h1(i+3.7);vec2 f=fract(g)-.5;if(q>.975&&max(abs(f.x),abs(f.y))<.06+.11*h1(i+9.))c+=vec3(.75,.85,1.)*(.10+1.5*pow(h1(i+1.3),5.))*(1.-cl);
+   vec3 u=normalize(cross(sd,vec3(0,1,0))),v=cross(u,sd);vec2 m=vec2(dot(d,u),dot(d,v))/max(dot(d,sd),.01);if(dot(d,sd)>0.){float b=max(abs(m.x),abs(m.y));if(b<.05)c=vec3(1.5,1.55,1.5)*(.72+.28*h1(floor(m*160./2.)+.5));c+=vec3(.10,.13,.20)*exp(-b*9.);}}
+  return c;}
+ if(SKY==7){float n=fb(d.xz/(y+.22)*.9+2.),q=fb(d.xz/(y+.22)*2.2+9.);return mix(vec3(.40,.45,.50),vec3(.15,.18,.23),smoothstep(0.,.5,y)*.7+.5*smoothstep(.35,.7,n*.7+q*.3)-.1)*(.9+.3*pow(max(dot(d,sd),0.),4.));} // heavy rain clouds
+ if(SKY==8){float n=fb(vec2(atan(d.x,d.z)*2.2,d.y*3.)+4.),q=fb(vec2(atan(d.x,d.z)*5.,d.y*6.)-7.);c=mix(vec3(.035,.012,.06),vec3(.30,.07,.42),smoothstep(.45,.85,n*.65+q*.35))+vec3(.02,.05,.12)*smoothstep(.5,.8,q);if(cam){vec2 g=vec2(atan(d.x,d.z)*150.,d.y*190.);vec2 i=floor(g),f=fract(g)-.5;if(h1(i+3.7)>.97&&max(abs(f.x),abs(f.y))<.06+.1*h1(i+9.))c+=vec3(.85,.75,1.)*(.12+1.6*pow(h1(i+1.3),5.));}return c;} // the void
  if(SKY==0){
   c=mix(vec3(.030,.075,.15),vec3(.006,.011,.045),pow(clamp(y*1.7,0.,1.),.6));c+=vec3(.02,.09,.11)*exp(-y*9.);
   if(cam){vec3 q=d*170.;vec2 g=vec2(atan(d.x,d.z)*150.,d.y*190.);vec2 i=floor(g);float s=h1(i+3.7);vec2 f=fract(g)-.5;if(!LAY&&s>.982&&max(abs(f.x),abs(f.y))<.07+.11*h1(i+9.))c+=vec3(.75,.85,1.)*(.12+1.7*pow(h1(i+1.3),5.));}
@@ -71,33 +78,34 @@ vec3 lightAt(vec3 p,vec3 n,bool nw){
 void main(){
  S=uvec4(gl_FragCoord.xy,F,F*7+13);rs();rs();vec4 r=r4();vec2 u=(gl_FragCoord.xy+r.xy-.5-pc.xy)/pc.z;
  vec3 d=normalize(cx*u.x*fv+cy*u.y*fv+cz);float a=6.283*r.z;vec3 fp=cp+d*foc/dot(d,cz),o=cp+(cx*cos(a)+cy*sin(a))*sqrt(r.w)*ap*2.;d=normalize(fp-o);
- vec3 L=vec3(0),th=vec3(1);bool sp=true,nw=false;vec4 mk=vec4(0);float uw=0.,dep=600.,leaf=0.;
+ vec3 L=vec3(0),th=vec3(1);bool sp=true,nw=false;vec4 mk=vec4(0),mf=vec4(0);float uw=0.,dep=600.,leaf=0.;
  for(int b=0;b<6;b++){Hit h;bool ok=trace(o,d,1e4,nw,h);float dist=ok?h.t:600.;
   if(b==0||(sp&&b<3&&!nw)){ // fog + light shafts
    float hf=exp(-max(o.y+d.y*min(dist,120.)*.5-20.,0.)*.018),tr=exp(-min(dist,420.)*fog.x*hf*(SKY==0?1.:1.));if(!ok)tr=mix(tr,1.,smoothstep(0.,.22,d.y));
    float q=r4().x*min(dist,260.);Hit s;vec3 vp=o+d*q;float vis=trace(vp,sd,1e4,true,s)?0.:1.;float cg=dot(d,sd);float ph=.25+.75*pow(max(cg,0.),5.)*2.2;
    L+=th*(1.-tr)*(fog.yzw*(ok||SKY!=0?1.:.6)+sc*vis*ph*(SKY==0?.05:SKY==4?.42:.12));th*=tr;}
   if(!ok){if(b==0)mk.x=1.;vec3 s=sky(d,sp);if(!sp)s=min(s,vec3(6));L+=th*s;break;}
-  if(b==0){mk.w=min(h.t/250.,1.);dep=h.t;leaf=(h.b.y==1.||h.a.w==1.)?1.:0.;}
+  if(b==0){mf.x=(h.b.y==1.||h.a.w==1.)?1.:0.;mf.y=h.b.z>1.5&&h.b.z<2.5?1.:0.;mf.z=h.b.y==2.&&h.n.y<.5?1.:0.;mf.w=clamp(pow(max(8./h.t-.028,0.),.75),0.,1.);mk.w=min(h.t/250.,1.);dep=h.t;leaf=(h.b.y==1.||h.a.w==1.)?1.:0.;}
   vec3 p=o+d*h.t;vec3 al=pow(h.tx.rgb,vec3(2.2));al*=.90+.20*h1(vec2(h.c.xz)+float(h.c.y)*17.3);vec3 sn=h.n;
   if(int(h.a.w)!=1&&h.b.y!=2.){vec3 q=texture(TN,vary(h.b,fuv(h.a,h.n,clamp(p-vec3(h.c),.0001,.9999)),h.c)).xyz*2.-1.;q.xy*=nk;vec3 t,bt;if(abs(h.n.y)>.5){t=vec3(1,0,0);bt=vec3(0,0,1);}else{t=abs(h.n.x)>.5?vec3(0,0,1):vec3(1,0,0);bt=vec3(0,-1,0);}sn=normalize(t*q.x+bt*q.y+h.n*max(q.z,.05));}
   if(uw>0.){th*=exp(-(SKY==0?vec3(.75,.30,.22):SKY==1?vec3(.36,.16,.12):vec3(.34,.085,.055))*h.t);uw=0.;}
-  if(SKY==2){float k=smoothstep(26.,2.,p.y);L+=th*k*min(sky(d,false),vec3(4));th*=1.-k;}
+  if(SKY==2||SKY==8){float k=smoothstep(26.,2.,p.y);L+=th*k*min(sky(d,false),vec3(4));th*=1.-k;}
   if(h.b.y==2.){ // water
    if(b==0)mk.y=1.;vec3 n=h.n;if(n.y>.5){vec2 w=p.xz;float e=.12;float k0=vn(w*.9)+.5*vn(w*2.1+5.),kx=vn((w+vec2(e,0))*.9)+.5*vn((w+vec2(e,0))*2.1+5.),kz=vn((w+vec2(0,e))*.9)+.5*vn((w+vec2(0,e))*2.1+5.);n=normalize(vec3((k0-kx)*.16,1,(k0-kz)*.16)+vec3(r4().x-.5,0,r4().x-.5)*.012);}
    float fr=.03+.97*pow(1.-max(dot(-d,n),0.),5.);if(h.n.y<.5)fr=.25;fr=clamp(fr*1.15,0.,1.);
    if(r4().x<fr){d=reflect(d,n);if(h.n.y>.5)d.y=abs(d.y);o=p+h.n*2e-3;}else{if(h.n.y<.5){th*=vec3(.62,.86,.98);L+=th*vec3(.16,.22,.26)*(SKY==0?.2:1.);}d=refract(d,n,.752);o=p-h.n*2e-3;nw=true;uw=1.;}
    sp=true;continue;}
-  if(h.b.x>0.){float lum=max(h.tx.r-h.tx.b*.55,0.)*step(.75,h.tx.r);if(h.a.w>0.&&h.n.y>.5)lum=0.;if(b==0)mk.z=lum;if(h.b.z>1.5){vec2 w=abs(h.n.y)>.5?p.xz:vec2(p.x+p.z,p.y*.22);float q=fb(w*.16+fb(w*.11)*2.2),c=abs(fb(w*.34+q*1.6+9.)-.47)*2.;float k=smoothstep(.36,.02,c)*.75+smoothstep(.42,.72,q)*.55;k=clamp(k,0.,1.);L+=th*(b==0?mix(vec3(.16,.014,.004),vec3(1.9,.52,.07),k*k):mix(vec3(.3,.08,.03),vec3(3.0,1.55,.70),k));break;}
-  vec3 em=h.b.z>.5?th*al*vec3(1.,.8,.7)*h.b.x*lum:sp?th*al*lamp*h.b.x*.42*lum*3.2:vec3(0);if(LAY){if(grp(vec3(h.c))==0)LA+=em;else LB+=em;}else L+=em;if(lum<.1){}else break;}
+  if(h.b.z>2.5){if(b==0)mk.z=smoothstep(.15,.6,max(h.tx.r,max(h.tx.g,h.tx.b)));L+=th*al*h.b.x*(b==0?.55:1.);if(h.b.z>3.5)break;}
+  else if(h.b.x>0.){float lum=max(h.tx.r-h.tx.b*.55,0.)*step(.75,h.tx.r);if(h.a.w>0.&&h.n.y>.5)lum=0.;if(b==0)mk.z=lum;if(h.b.z>1.5){vec2 w=abs(h.n.y)>.5?p.xz:vec2(p.x+p.z,p.y*.22);float q=fb(w*.16+fb(w*.11)*2.2),c=abs(fb(w*.34+q*1.6+9.)-.47)*2.;float k=smoothstep(.36,.02,c)*.75+smoothstep(.42,.72,q)*.55;k=clamp(k,0.,1.);L+=th*(b==0?mix(vec3(.16,.014,.004),vec3(1.9,.52,.07),k*k):mix(vec3(.3,.08,.03),vec3(3.0,1.55,.70),k));break;}
+  vec3 em=h.b.z>.5?th*al*vec3(1.,.8,.7)*h.b.x*lum:sp?th*al*lamp*h.b.x*.42*lum*3.2:vec3(0);${LAY?'if(grp(vec3(h.c))==0)LA+=em;else LB+=em;':'L+=em;'}if(lum<.1){}else break;}
   if(h.b.y==3.){float fr=.10+.9*pow(1.-max(dot(-d,h.n),0.),5.);if(b==0)mk.y=.35;if(r4().x<fr){d=normalize(reflect(d,normalize(mix(h.n,sn,.25)))+(r4().xyz-.5)*.05);o=p+h.n*2e-3;sp=true;continue;}}
-  o=p+h.n*2e-3;vec3 li=lightAt(o,sn,nw);if(b>0)li=min(li,vec3(7));L+=th*al*li;if(LAY){vec3 q=th*al*(b>0?min(LL,vec3(7)):LL);if(LG==0)LA+=q;else LB+=q;}th*=al;
+  o=p+h.n*2e-3;vec3 li=lightAt(o,sn,nw);if(b>0)li=min(li,vec3(7));L+=th*al*li;${LAY?'{vec3 q=th*al*(b>0?min(LL,vec3(7)):LL);if(LG==0)LA+=q;else LB+=q;}':''}th*=al;
   if(h.b.y==1.&&h.a.w==0.&&r4().x<.28){ // translucent leaves
-   th*=1.12;L+=th*lightAt(p-h.n*1.01,-h.n,nw)*.35;if(LAY){if(LG==0)LA+=th*LL*.35;else LB+=th*LL*.35;}}
+   th*=1.12;L+=th*lightAt(p-h.n*1.01,-h.n,nw)*.35;${LAY?'if(LG==0)LA+=th*LL*.35;else LB+=th*LL*.35;':''}}
   if(b>1){float q=min(max(th.x,max(th.y,th.z))+.1,1.);if(r4().x>q)break;th/=q;}
   d=cosd(sn,r4().xy);if(dot(d,h.n)<.01)d=normalize(d-h.n*(dot(d,h.n)-.02));sp=false;}
  ${LAY?'if(any(isnan(LA))||any(isinf(LA)))LA=vec3(0);if(any(isnan(LB))||any(isinf(LB)))LB=vec3(0);LA=min(LA,vec3(40));LB=min(LB,vec3(40));':''}if(any(isnan(L))||any(isinf(L)))L=vec3(0);L=min(L,vec3(40));
- ivec2 ip=ivec2(gl_FragCoord.xy);o0=texelFetch(A0,ip,0)+vec4(L,1);o1=texelFetch(A1,ip,0)+mk;${LAY?'o2=texelFetch(A2,ip,0)+vec4(LA,dep);o3=texelFetch(A3,ip,0)+vec4(LB,leaf);':''}}`;
+ ivec2 ip=ivec2(gl_FragCoord.xy);o0=texelFetch(A0,ip,0)+vec4(L,1);o1=texelFetch(A1,ip,0)+mk;${LAY?'o2=texelFetch(A2,ip,0)+vec4(LA,dep);o3=texelFetch(A3,ip,0)+vec4(LB,leaf);':FXM?'o2=texelFetch(A2,ip,0)+mf;':''}}`;
 const PS = `#version 300 es
 precision highp float;uniform sampler2D A0,B;uniform vec2 R;uniform float ex,mode;uniform vec2 dir;out vec4 o;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
@@ -114,15 +122,15 @@ void main(){vec2 uv=gl_FragCoord.xy/R;
   cv.addEventListener('webglcontextlost', e => say('LOST ' + e.statusMessage)); const chk = m => say(m + ' err ' + g.getError()); const P = prog(FS), PP = prog(PS); chk('compiled'); const N = g.NEAREST; let unit = 0;
   const par = (t, f) => { g.texParameteri(t, g.TEXTURE_MIN_FILTER, f); g.texParameteri(t, g.TEXTURE_MAG_FILTER, f); g.texParameteri(t, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(t, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE); };
   g.pixelStorei(g.UNPACK_ALIGNMENT, 1);
-  const t3 = (w, h, d, data) => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_3D, t); par(g.TEXTURE_3D, N); g.texImage3D(g.TEXTURE_3D, 0, g.R8UI, w, h, d, 0, g.RED_INTEGER, g.UNSIGNED_BYTE, data); return t; };
+  const t3 = (w, h, d, data, big) => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_3D, t); par(g.TEXTURE_3D, N); g.pixelStorei(g.UNPACK_ALIGNMENT, big ? 2 : 1); g.texImage3D(g.TEXTURE_3D, 0, big ? g.R16UI : g.R8UI, w, h, d, 0, g.RED_INTEGER, big ? g.UNSIGNED_SHORT : g.UNSIGNED_BYTE, data); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); return t; };
   const t2 = (w, h, data, f = N) => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); par(g.TEXTURE_2D, f); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, w, h, 0, g.RGBA, g.FLOAT, data); return t; };
-  const tv = t3(W, H, D, vox); chk('vox'); const cd = new Uint8Array((W >> 3) * (H >> 3) * (D >> 3)); const lights = [];
+  const tv = t3(W, H, D, vox, true); chk('vox'); const cd = new Uint8Array((W >> 3) * (H >> 3) * (D >> 3)); const lights = [];
   for (let z = 0; z < D; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const m = vox[x + W * (y + H * z)]; if (m) { cd[(x >> 3) + (W >> 3) * ((y >> 3) + (H >> 3) * (z >> 3))] = 1; if (MATS[m].em && !MATS[m].area) lights.push(x, y, z, MATS[m].em); } }
   const tc = t3(W >> 3, H >> 3, D >> 3, cd); const nl = lights.length / 4, la = new Float32Array(256 * 4 * Math.ceil(Math.max(nl, 1) / 256)); la.set(lights); const tl = t2(256, la.length / 1024, la);
-  const md = new Float32Array(256 * 2 * 4); MATS.forEach((m, i) => { if (m) { md.set([m.top, m.side, m.bot, m.shape], i * 4); md.set([m.em, m.type, m.area, m.vary || 0], (256 + i) * 4); } }); const tm = t2(256, 2, md);
+  const md = new Float32Array(1024 * 2 * 4); MATS.forEach((m, i) => { if (m) { md.set([m.top, m.side, m.bot, m.shape], i * 4); md.set([m.em, m.type, m.area, m.vary || 0], (1024 + i) * 4); } }); const tm = t2(1024, 2, md);
   const bd = new Float32Array(6 * SHAPES.length * 4); SHAPES.forEach((s, i) => s.forEach((b, k) => { bd.set([b[0] / 16, b[1] / 16, b[2] / 16, 1, b[3] / 16, b[4] / 16, b[5] / 16, 1], (i * 6 + k * 2) * 4); })); const tb = t2(6, SHAPES.length, bd);
   const aniso = g.getExtension('EXT_texture_filter_anisotropic'); const arr = src => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D_ARRAY, t); par(g.TEXTURE_2D_ARRAY, g.LINEAR); const n = TS2 * TS2 * 4, all = new Uint8Array(n * src.length); src.forEach((d, i) => all.set(d, i * n)); g.texImage3D(g.TEXTURE_2D_ARRAY, 0, g.RGBA8, TS2, TS2, src.length, 0, g.RGBA, g.UNSIGNED_BYTE, all); return t; }; const ta = arr(HD), tn = arr(HN);
-  chk('tex'); const mk = () => { const a = t2(RW, RH, null), b = t2(RW, RH, null), f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, a, 0); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT1, g.TEXTURE_2D, b, 0); let c2, d2; if (LAY) { c2 = t2(RW, RH, null); d2 = t2(RW, RH, null); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT2, g.TEXTURE_2D, c2, 0); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT3, g.TEXTURE_2D, d2, 0); } g.drawBuffers([g.COLOR_ATTACHMENT0, g.COLOR_ATTACHMENT1].concat(LAY ? [g.COLOR_ATTACHMENT2, g.COLOR_ATTACHMENT3] : [])); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); return { a, b, c2, d2, f }; };
+  chk('tex'); const mk = () => { const a = t2(RW, RH, null), b = t2(RW, RH, null), f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, a, 0); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT1, g.TEXTURE_2D, b, 0); let c2, d2; if (LAY) { c2 = t2(RW, RH, null); d2 = t2(RW, RH, null); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT2, g.TEXTURE_2D, c2, 0); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT3, g.TEXTURE_2D, d2, 0); } if (FXM) { c2 = t2(RW, RH, null); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT2, g.TEXTURE_2D, c2, 0); } g.drawBuffers([g.COLOR_ATTACHMENT0, g.COLOR_ATTACHMENT1].concat(FXM ? [g.COLOR_ATTACHMENT2] : LAY ? [g.COLOR_ATTACHMENT2, g.COLOR_ATTACHMENT3] : [])); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); return { a, b, c2, d2, f }; };
   let X = mk(), Y = mk(); const U = (p, n) => g.getUniformLocation(p, n), sub = (a, b) => a.map((v, i) => v - b[i]), nor = a => { const l = Math.hypot(...a); return a.map(v => v / l); }, cro = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const cz = nor(sub(K.t, K.p)), cx = nor(cro(cz, [0, 1, 0])), cy = cro(cx, cz);
   g.useProgram(P); g.bindVertexArray(g.createVertexArray()); g.viewport(0, 0, RW, RH);
@@ -131,7 +139,7 @@ void main(){vec2 uv=gl_FragCoord.xy/R;
   g.uniform2f(U(P, 'R'), RW, RH); { const k = RW / 3000; g.uniform3f(U(P, 'pc'), (K.cx || 1700) * k, RH - (K.cy || 960) * k, 540 * k); } g.uniform1i(U(P, 'NL'), nl); g.uniform1i(U(P, 'SKY'), S.sky); g.uniform3fv(U(P, 'cp'), K.p); g.uniform3fv(U(P, 'cx'), cx); g.uniform3fv(U(P, 'cy'), cy); g.uniform3fv(U(P, 'cz'), cz); g.uniform3fv(U(P, 'sd'), nor(S.sun.d)); g.uniform3fv(U(P, 'sc'), S.sun.c); g.uniform1f(U(P, 'sr'), S.sun.r); g.uniform3fv(U(P, 'lamp'), S.lamp); g.uniform4fv(U(P, 'fog'), S.fog); g.uniform1f(U(P, 'fv'), Math.tan(K.f * Math.PI / 360)); g.uniform1f(U(P, 'foc'), K.foc); g.uniform1f(U(P, 'ap'), K.ap);
   chk('setup'); const uF = U(P, 'F'), t0 = performance.now(), sync = new Uint8Array(4); const px = new Float32Array(4);
   g.enable(g.SCISSOR_TEST); const TS = RW > 3200 ? 160 : 270; // tiles keep each GPU submit short
-  for (let f = 0; f < SPP; f++) { g.bindFramebuffer(g.FRAMEBUFFER, Y.f); bind('A0', X.a, g.TEXTURE_2D, 6); bind('A1', X.b, g.TEXTURE_2D, 7); if (LAY) { bind('A2', X.c2, g.TEXTURE_2D, 11); bind('A3', X.d2, g.TEXTURE_2D, 12); } g.uniform1i(uF, f + 1); for (let y = 0; y < RH; y += TS) { g.scissor(0, y, RW, TS); g.drawArrays(g.TRIANGLES, 0, 3); g.flush(); } [X, Y] = [Y, X]; if (f % 4 === 3 || f === 0) { g.readPixels(0, 0, 1, 1, g.RGBA, g.FLOAT, px); await new Promise(r => setTimeout(r, 0)); } if (f === 0) say('glerr ' + g.getError() + ' px ' + Array.from(px)); if (f % 100 === 99) say(`${OUT} ${f + 1}/${SPP} ${((performance.now() - t0) / 1000).toFixed(1)}s lights ${nl}`); }
+  for (let f = 0; f < SPP; f++) { g.bindFramebuffer(g.FRAMEBUFFER, Y.f); bind('A0', X.a, g.TEXTURE_2D, 6); bind('A1', X.b, g.TEXTURE_2D, 7); if (LAY) { bind('A2', X.c2, g.TEXTURE_2D, 11); bind('A3', X.d2, g.TEXTURE_2D, 12); } if (FXM) bind('A2', X.c2, g.TEXTURE_2D, 11); g.uniform1i(uF, f + 1); for (let y = 0; y < RH; y += TS) { g.scissor(0, y, RW, TS); g.drawArrays(g.TRIANGLES, 0, 3); g.flush(); } [X, Y] = [Y, X]; if (f % 4 === 3 || f === 0) { g.readPixels(0, 0, 1, 1, g.RGBA, g.FLOAT, px); await new Promise(r => setTimeout(r, 0)); } if (f === 0) say('glerr ' + g.getError() + ' px ' + Array.from(px)); if (f % 100 === 99) say(`${OUT} ${f + 1}/${SPP} ${((performance.now() - t0) / 1000).toFixed(1)}s lights ${nl}`); }
   if (LAY) {
     // pixel -> world: ray = normalize(cx*u.x*fv + cy*u.y*fv + cz), u = (p.x-pcx, pcy-p.y)/540 in 3000x1920 pixels
     const v3 = a => `float3(${a.map(v => v.toFixed(6)).join(',')})`; const info = `// camera of the ${scene} render (3000 x 1920 pixels)\nstatic const float3 CP=${v3(K.p)},CX=${v3(cx)},CY=${v3(cy)},CZ=${v3(cz)},SUN=${v3(nor(S.sun.d))};static const float FV=${Math.tan(K.f * Math.PI / 360).toFixed(6)};static const float2 PC=float2(${(K.cx || 1700).toFixed(1)},${(K.cy || 960).toFixed(1)});\nfloat3 ray(float2 p){float2 u=float2(p.x-PC.x,PC.y-p.y)/540.;return normalize(CX*u.x*FV+CY*u.y*FV+CZ);}\nfloat2 proj(float3 w){float3 d=w-CP;float z=dot(d,CZ);return PC+float2(dot(d,CX),-dot(d,CY))/(z*FV)*540.;}\nfloat depthOf(float3 w){return length(w-CP);}\n`;
@@ -143,6 +151,12 @@ void main(){vec2 uv=gl_FragCoord.xy/R;
     const k = S.exp / SPP; rd(0); await put('t0.bdl', 67, e5(k)); rd(2); await put('t1.bdl', 67, e5(k)); { const o = new Uint16Array(RW * RH); for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) o[y * RW + x] = hf(buf[((RH - 1 - y) * RW + x) * 4 + 3] / SPP); await put('t4.bdl', 54, new Uint8Array(o.buffer)); }
     rd(3); await put('t2.bdl', 67, e5(k)); const lf = new Uint8Array(RW * RH); for (let i = 0; i < lf.length; i++) lf[i] = Math.round(255 * buf[i * 4 + 3] / SPP); rd(1); { const o = new Uint8Array(RW * RH * 4); for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const j = (RH - 1 - y) * RW + x, i = j * 4, d = (y * RW + x) * 4; for (let c = 0; c < 3; c++) o[d + c] = Math.min(255, Math.round(255 * buf[i + c] / SPP)); o[d + 3] = lf[j]; } await put('t3.bdl', 28, o); }
     say('DONE ' + OUT + ' ' + ((performance.now() - t0) / 1000).toFixed(1) + 's'); return;
+  }
+  if (FXM) { // what is where: 1 = leaves, water, sky, nothing; 2 = nearness, lights, falling water or lava, nothing
+    g.bindFramebuffer(g.FRAMEBUFFER, X.f); const A = new Float32Array(RW * RH * 4), B = new Float32Array(RW * RH * 4); g.readBuffer(g.COLOR_ATTACHMENT1); g.readPixels(0, 0, RW, RH, g.RGBA, g.FLOAT, A); g.readBuffer(g.COLOR_ATTACHMENT2); g.readPixels(0, 0, RW, RH, g.RGBA, g.FLOAT, B); g.readBuffer(g.COLOR_ATTACHMENT0);
+    const o = new Uint8Array(RW * RH * 8), n = RW * RH * 4, q = v => Math.max(0, Math.min(255, Math.round(255 * v / SPP)));
+    for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const i = ((RH - 1 - y) * RW + x) * 4, d = (y * RW + x) * 4; o[d] = q(B[i]); o[d + 1] = q(A[i + 1] - B[i + 2]); o[d + 2] = q(A[i]); o[n + d] = q(B[i + 3]); o[n + d + 1] = q(A[i + 2]); o[n + d + 2] = q(Math.max(B[i + 1], B[i + 2])); }
+    const z = await new Response(new Blob([o]).stream().pipeThrough(new CompressionStream('deflate-raw'))).blob(); await fetch('/save?raw=1&name=' + OUT + '.map', { method: 'POST', body: z });
   }
   g.disable(g.SCISSOR_TEST); g.useProgram(PP); g.uniform1f(U(PP, 'ex'), S.exp);
   const small = (w, h) => { const t = g.createTexture(); g.activeTexture(g.TEXTURE9); g.bindTexture(g.TEXTURE_2D, t); par(g.TEXTURE_2D, g.LINEAR); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, w, h, 0, g.RGBA, g.HALF_FLOAT, null); const f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); return { t, f }; };
