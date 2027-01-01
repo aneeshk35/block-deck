@@ -1,3 +1,5 @@
+<img src="logo/blockdeck.svg" width="96" alt="BlockDeck logo">
+
 # BlockDeck
 
 Living wallpapers, 63 desktop widgets and one button that hides every window. For Windows 10 and 11.

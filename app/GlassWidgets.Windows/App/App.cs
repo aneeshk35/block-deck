@@ -342,23 +342,33 @@ internal sealed class App : System.Windows.Application
 
     private static bool LightTaskbar => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1;
 
-    /// <summary>A 2x2 grid of rounded squares, like the Mac menu bar icon. White can't be seen on a light taskbar.</summary>
+    /// <summary>The logo in one colour: three blocks and one being moved. White can't be seen on a light taskbar.</summary>
     private static Icon MakeIcon(bool light)
     {
-        using var bmp = new Bitmap(32, 32);
+        // At 16 pixels a tilted block only blurs, so there it is just moved out. logo/ has the same shapes as SVG.
+        var small = Forms.SystemInformation.SmallIconSize.Width <= 16;
+        var (size, block, round, tilt) = small ? (16, 6, 3, 0) : (32, 12, 6, 12);
+        (int X, int Y)[] still = small ? [(1, 2), (1, 9), (8, 9)] : [(2, 5), (2, 19), (16, 19)];
+        var (movedX, movedY) = small ? (9, 1) : (18, 2);
+        using var bmp = new Bitmap(size, size);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
             g.Clear(System.Drawing.Color.Transparent);
             using var brush = new SolidBrush(light ? System.Drawing.Color.FromArgb(32, 32, 34) : System.Drawing.Color.White);
-            foreach (var (x, y) in new[] { (3, 3), (17, 3), (3, 17), (17, 17) })
+            foreach (var (x, y) in still) Block(x, y);
+            g.TranslateTransform(movedX + block / 2f, movedY + block / 2f);
+            g.RotateTransform(tilt);
+            Block(-block / 2, -block / 2);
+
+            void Block(int x, int y)
             {
                 using var path = new System.Drawing.Drawing2D.GraphicsPath();
-                const int s = 12, r = 4;
-                path.AddArc(x, y, r, r, 180, 90);
-                path.AddArc(x + s - r, y, r, r, 270, 90);
-                path.AddArc(x + s - r, y + s - r, r, r, 0, 90);
-                path.AddArc(x, y + s - r, r, r, 90, 90);
+                path.AddArc(x, y, round, round, 180, 90);
+                path.AddArc(x + block - round, y, round, round, 270, 90);
+                path.AddArc(x + block - round, y + block - round, round, round, 0, 90);
+                path.AddArc(x, y + block - round, round, round, 90, 90);
                 path.CloseFigure();
                 g.FillPath(brush, path);
             }
