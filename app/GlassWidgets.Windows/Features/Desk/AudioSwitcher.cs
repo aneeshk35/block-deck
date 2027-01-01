@@ -213,17 +213,90 @@ internal sealed class AudioSwitcherView(AudioSwitcherStore store) : FeatureView<
 {
     private readonly int[] _page = new int[2];
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Medium);
+
+    protected override UIElement Build(Room room)
     {
-        if (Store.Failed) return W.Frame(W.Header("audioSwitcher"), W.Hint("Windows' sound service isn't answering.", "Try again", Store.RefreshNow));
-        var all = new Grid();
-        all.Children.Add(W.Columns(16, Column(true), Column(false)));
-        if (Store.Problem is { } problem)
-            all.Children.Add(new Border
-            {
-                Child = Ui.Text(problem, 10.5, Ui.Alert), Background = new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 3),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            });
+        if (Store.Failed) return DeskPieces.Note(room, "audioSwitcher", "warning", "No answer", "Windows' sound service isn't answering.", "Try again", Store.RefreshNow);
+        if (Store.Speaker.Devices.Count + Store.Mic.Devices.Count == 0) return Store.Loaded ? DeskPieces.Note(room, "audioSwitcher", "speaker", "Nothing connected", "Connect a speaker, headphones or a microphone and it shows up here.") : DeskPieces.Note(room, "audioSwitcher", "speaker", "One moment…");
+        var all = new Grid { Children = { room switch { Room.Small => Small(), Room.Medium => W.Columns(16, Column(true), Column(false)), _ => Large() } } };
+        if (Store.Problem is { } problem) all.Children.Add(DeskPieces.Toast(problem));
+        return all;
+    }
+
+    /// <summary>The speaker that's on and how loud. A click on it goes to the next one.</summary>
+    private UIElement Small()
+    {
+        var side = Store.Speaker;
+        if (side.Device is not { } d) return DeskPieces.Note(Room.Small, "audioSwitcher", "speaker", Store.Loaded ? "No speakers connected" : "One moment…");
+        var next = side.Devices.Count > 1 ? side.Devices[(side.Devices.ToList().IndexOf(d) + 1) % side.Devices.Count] : null;
+        var name = Ui.Text(d.Name, 15, null, FontWeights.SemiBold, Ui.Display);
+        var words = W.Stack(0, name, W.Quiet(next == null ? "Speaker" : "Next: " + next.Name));
+        FrameworkElement device = W.Stack(8, DeskPieces.Spot(d.Icon, 40, side.Muted != true), words);
+        ((FrameworkElement)((Panel)device).Children[0]).HorizontalAlignment = HorizontalAlignment.Left;
+        if (next != null)
+        {
+            var tip = $"{d.FullName} is on. Switch to {next.FullName}";
+            var b = W.Flat(device, () => Store.Use(next, true), tip);
+            (b.HorizontalContentAlignment, b.ToolTip) = (HorizontalAlignment.Stretch, tip);
+            device = b;
+        }
+        device.VerticalAlignment = VerticalAlignment.Top;
+        var all = new DockPanel();
+        if (side.Volume != null || side.Muted != null) { var level = Level(side, true); DockPanel.SetDock(level, Dock.Bottom); all.Children.Add(level); }
+        all.Children.Add(device);
+        return all;
+    }
+
+    /// <summary>Both sides under each other, each device with its picture, and long sliders.</summary>
+    private Grid Large()
+    {
+        var g = new Grid();
+        g.RowDefinitions.Add(new RowDefinition());
+        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(23) });
+        g.RowDefinitions.Add(new RowDefinition());
+        var rule = DeskPieces.Rule();
+        var mic = Part(false);
+        Grid.SetRow(rule, 1);
+        Grid.SetRow(mic, 2);
+        g.Children.Add(Part(true));
+        g.Children.Add(rule);
+        g.Children.Add(mic);
+        return g;
+    }
+
+    private DockPanel Part(bool output)
+    {
+        const int per = 3;
+        var side = Store[output];
+        var i = output ? 0 : 1;
+        var page = _page[i] = Paging.Fix(_page[i], side.Devices.Count, per);
+        var header = W.HeaderNamed(output ? "Speaker" : "Microphone", output ? "speaker" : "mic", DeskPieces.Pager(page, Paging.Pages(side.Devices.Count, per), p => { _page[i] = p; Rebuild(); }));
+        var all = new DockPanel();
+        DockPanel.SetDock(header, Dock.Top);
+        all.Children.Add(header);
+        if (side.Volume != null || side.Muted != null) { var level = Level(side, output); DockPanel.SetDock(level, Dock.Bottom); all.Children.Add(level); }
+        var rows = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var d in Paging.Slice(side.Ordered(per), page, per))
+        {
+            var on = d.Id == side.Current;
+            var spot = DeskPieces.Spot(d.Icon, 25, on);
+            spot.Margin = new Thickness(0, 0, 10, 0);
+            var name = Ui.Text(d.Name, 13, on ? Ui.Primary : Ui.White(0.78), on ? FontWeights.SemiBold : FontWeights.Normal);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            var check = on ? Icons.Make("check", 11) : null;
+            if (check != null) { DockPanel.SetDock(check, Dock.Right); check.Margin = new Thickness(8, 0, 2, 0); }
+            var inside = new DockPanel { Height = 30, Background = Brushes.Transparent };
+            inside.Children.Add(spot);
+            if (check != null) inside.Children.Add(check);
+            inside.Children.Add(name);
+            var tip = on ? $"{d.FullName}, in use" : $"Switch to {d.FullName}";
+            var row = W.Flat(inside, () => Store.Use(d, output), tip);
+            (row.HorizontalContentAlignment, row.ToolTip) = (HorizontalAlignment.Stretch, tip);
+            rows.Children.Add(row);
+        }
+        if (rows.Children.Count == 0) rows.Children.Add(W.Wrapped(!Store.Loaded ? "One moment…" : output ? "No speakers connected" : "No microphone connected", 12, Ui.Secondary, 2));
+        all.Children.Add(rows);
         return all;
     }
 

@@ -24,6 +24,10 @@ public sealed class DeskSelfTest : SelfTest
         Equal(Desk.Batteries.Pc(1, 8, 64), new PcBattery(0.64, true, true), "battery: charging");
         Equal(Desk.Batteries.Pc(0, 0, 12), new PcBattery(0.12, false, false), "battery: in use");
         Check(Desk.Batteries.Pc(1, 128, 255) == null && Desk.Batteries.Pc(1, 255, 50) == null && Desk.Batteries.Pc(0, 1, 255) == null, "battery: none, or unknown");
+        Check(Desk.Batteries.Pc(0, 0, 50, 7200)?.Left == TimeSpan.FromHours(2) && Desk.Batteries.Pc(1, 0, 50, 7200)?.Left == null && Desk.Batteries.Pc(0, 0, 50)?.Left == null, "battery: time left only when it's in use and known");
+        List<BatteryMoment> past = [];
+        for (var i = 0; i < 400; i++) past = Desk.Batteries.Remember(past, i / 400.0, Now.AddMinutes(i));
+        Check(past.Count == Desk.Batteries.Moments && past[^1].At - past[0].At == TimeSpan.FromMinutes((Desk.Batteries.Moments - 1) * Desk.Batteries.MomentEvery), $"battery: one moment every few minutes, for a while ({past.Count})");
         Equal(Desk.Batteries.Address("a1:b2:c3:d4:e5:f6"), "A1B2C3D4E5F6", "address");
         Check(Desk.Batteries.Address("a1:b2") == null && Desk.Batteries.Address("zz:b2:c3:d4:e5:f6") == null && Desk.Batteries.Address(null) == null, "not an address");
         ConnectedDevice[] on = [new("a1:b2:c3:d4:e5:f6", "Sam's AirPods - Find My", "Audio.Headphone"), new("A1B2C3D4E5F6", "", ""), new("11:22:33:44:55:66", "MX Master", "Input.Mouse"), new("77:77:77:77:77:77", "TV", "")];
@@ -174,6 +178,10 @@ public sealed class DeskSelfTest : SelfTest
         Check(Use(zoom with { Start = File(boot.AddHours(-1)) }) == null, "on air: a record from before Windows started");
         Check(Use(zoom with { App = "C:#crashed.exe" }) == null, "on air: the program isn't running");
         Check(Use(zoom with { Start = long.MaxValue }) == null && Use(zoom with { Start = 0 }) == null, "on air: broken records");
+        SensorRecord Over(SensorRecord r, int from, int to) => r with { Start = File(Now.AddMinutes(-from)), Stop = File(Now.AddMinutes(-to)) };
+        var past = OnAir.Past([Over(zoom, 90, 60), Over(teams, 20, 10), zoom with { App = "C:#now.exe" }, Over(zoom, 5, 9) with { App = "C:#odd.exe" }], [Over(zoom, 88, 61), Over(teams, 300, 200)], Now, 5, r => OnAir.NameOf(r, null));
+        Equal(past.Select(p => $"{p.Name} {p.Mic} {p.Camera} {p.Length.TotalMinutes:0}").ToArray(), ["Teams True False 10", "Zoom True True 30"], "on air: earlier uses, the latest first, mic and camera together");
+        Equal(OnAir.Past([Over(zoom, 90, 60), Over(teams, 20, 10)], [], Now, 1, _ => null).Select(p => p.Name).ToArray(), ["A program"], "on air: only the latest few");
         Equal(OnAir.PathOf(zoom.App), @"C:\Program Files\Zoom\bin\Zoom.exe", "on air: path");
         string Name(string app, bool packaged, string? title) => OnAir.NameOf(new(app, packaged, 1, 0), title);
         Equal(new[] { Name("C:#a#chrome.exe", false, "Google Chrome"), Name("C:#a#krisp.exe", false, "Krisp"), Name("C:#a#foo.exe", false, "ms-resource:x"), Name("Contoso.Recorder_abc", true, null), Name("Contoso.Recorder_abc", true, "Voice Notes"), Name("C:#", false, null) },
