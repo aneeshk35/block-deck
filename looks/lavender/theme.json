@@ -1,0 +1,17 @@
+{
+ "name": "Lavender Field",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "133,100,221",
+ "widgets": "clean",
+ "rain": false,
+ "order": 81,
+ "photo": {
+  "title": "Lavender Field (Unsplash)",
+  "artist": "Antony BEC",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/nD9tEn63suc"
+ },
+ "credit": "Photo by Antony BEC on Unsplash, https://unsplash.com/photos/nD9tEn63suc Cropped, sharpened and made to move."
+}

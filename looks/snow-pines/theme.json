@@ -1,0 +1,17 @@
+{
+ "name": "Snow Pines",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "185,210,218",
+ "widgets": "clean",
+ "rain": false,
+ "order": 75,
+ "photo": {
+  "title": "Snow Pines (Unsplash)",
+  "artist": "Martin Grazer",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/aQs2Lfu7tFw"
+ },
+ "credit": "Photo by Martin Grazer on Unsplash, https://unsplash.com/photos/aQs2Lfu7tFw Cropped, sharpened and made to move."
+}

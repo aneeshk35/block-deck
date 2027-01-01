@@ -1,0 +1,17 @@
+{
+ "name": "Bamboo Sky",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "177,229,53",
+ "widgets": "clean",
+ "rain": false,
+ "order": 72,
+ "photo": {
+  "title": "Bamboo Sky (Unsplash)",
+  "artist": "Keisuke Kuribara",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/2CY5P28RdDI"
+ },
+ "credit": "Photo by Keisuke Kuribara on Unsplash, https://unsplash.com/photos/2CY5P28RdDI Cropped, sharpened and made to move."
+}

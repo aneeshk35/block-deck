@@ -1,0 +1,17 @@
+{
+ "name": "Dune Sun",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "229,138,85",
+ "widgets": "clean",
+ "rain": false,
+ "order": 80,
+ "photo": {
+  "title": "Dune Sun (Unsplash)",
+  "artist": "Shane Wilson",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/88dHrVRUIuQ"
+ },
+ "credit": "Photo by Shane Wilson on Unsplash, https://unsplash.com/photos/88dHrVRUIuQ Cropped, sharpened and made to move."
+}

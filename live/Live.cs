@@ -193,8 +193,28 @@ static partial class Live {
     static bool Frame(Video v) { long p; if (M<FTick>(v.eng, 44)(v.eng, out p) != 0) return false; var r = new RECT { R = v.w, B = v.h }; uint bg = 0xff000000; v.pts = p; return M<FXfer>(v.eng, 43)(v.eng, v.tex, IntPtr.Zero, ref r, ref bg) >= 0; }
 
     static Dictionary<string, string> Conf(string dir) { var d = new Dictionary<string, string>(); var f = Path.Combine(dir, "live.txt"); if (File.Exists(f)) foreach (var l in File.ReadAllLines(f)) { int i = l.IndexOf('='); if (i > 0) d[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); } return d; }
+    // A plain word out of the look's theme.json
+    static string Said(string dir, string k, string z) { try { var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(dir, "theme.json")), "\"" + k + "\"\\s*:\\s*\"([^\"\\\\]*)\""); return m.Success ? m.Groups[1].Value : z; } catch (IOException) { return z; } }
     static string Get(Dictionary<string, string> d, string k, string z) { string v; return d.TryGetValue(k, out v) ? v : z; }
     // A plain picture is not on the canvas: it covers the desktop by its own shape. scene.png is already painted for this desktop, so it comes out pixel for pixel.
+    // What a photo without its own look.hlsl does, by the "effect" in its theme.json. null = nothing.
+    static string Effect(string e, string mode) {
+        if (mode != "span") return null; string d;
+        switch (e) {
+            case "auto": d = "#define SWAY 3.5\n#define MOTES .35\n#define MOTECOLOR float3(1.,.95,.85)\n"; break;
+            case "leaves": d = "#define SWAY 5.\n#define LEAVES .8\n#define LEAFCOLOR float3(.80,.55,.18)\n#define LEAFCOLOR2 float3(.55,.66,.24)\n"; break;
+            case "water": d = "#define PLAINWATER 1.\n#define WATER 1.\n#define SWAY 2.5\n"; break;
+            case "snow": d = "#define SNOW .95\n"; break;
+            case "fog": d = "#define FOG .8\n#define FOGCOLOR float3(.82,.86,.89)\n#define FOGBAND(y) exp(-pow((y-.5)/.3,2.))\n#define SWAY 2.5\n"; break;
+            case "stars": d = "#define STARLIGHT 1.\n"; break;
+            case "embers": d = "#define EMBERS 1.\n"; break;
+            case "traffic": d = "#define RAINFALL .8\n#define OVER(c,p,m,z) cityOver(c,p)\nfloat3 cityOver(float3 c,float2 p);\n"; break;
+            default: return null;
+        }
+        return "#define PLAIN\n" + d + "#include \"fx.hlsl\"\n" + (e == "traffic" ? CITY : "");
+    }
+    // Lights of a city: each bright spot goes brighter and dimmer on its own, as when cars and signs pass
+    const string CITY = "float3 cityOver(float3 c,float2 p){float l=lum(pic(p).rgb),a=.25*(lum(pic(p+float2(34,0)).rgb)+lum(pic(p-float2(34,0)).rgb)+lum(pic(p+float2(0,34)).rgb)+lum(pic(p-float2(0,34)).rgb));float k=smoothstep(.12,.35,l-a)*smoothstep(.35,.6,l);float n=vn(float2(p.x/70.-t*1.1,p.y/50.+t*.25));return c*(1.+k*(n-.45)*1.3);}\n";
     const string STILL = "float3 scene(float2 p){float2 z;T0.GetDimensions(z.x,z.y);return T0.SampleLevel(S,(toPx(p)-R*.5)/(z*max(R.x/z.x,R.y/z.y))+.5,0).rgb;}";
     // span: one picture over all screens. main: shown at its own shape on the landscape screen; other screens get their own crop centred on 'focus'
     const string VIDEO = @"float3 scene(float2 p){float2 px=toPx(p);float4 m=vid.z>.5?screenAt(px):float4(0,0,R);
@@ -257,12 +277,12 @@ static partial class Live {
             w = MakeWindow(W, H); IntPtr host = IntPtr.Zero; if (shot == null) { host = Attach(w); if (host == IntPtr.Zero) return 1; }
             var vf = Path.Combine(dir, Get(cf, "video", "video.mp4")); bool isVid = File.Exists(vf);
             var sd = new SCD { w = (uint)BW, h = (uint)BH, rd = 1, fmt = 87, count = 1, usage = 0x20, buffers = 1, wnd = w, windowed = 1, effect = 1 }; IntPtr sc, dev; int lv; Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, gpu == "warp" ? 5 : 1, IntPtr.Zero, isVid ? 0x820u : 1 | 8, IntPtr.Zero, 0, 7, ref sd, out sc, out dev, out lv, out ctx), "Direct3D"); hold.Add(dev); hold.Add(sc); if (lv < 0xb000) throw new Exception("moving pictures need a graphics card with DirectX 11");
-            var look = Path.Combine(dir, "look.hlsl"); string src = isVid ? VIDEO : File.Exists(look) ? File.ReadAllText(look) : STILL; src = System.Text.RegularExpressions.Regex.Replace(src, "#include \"([^\"]+)\"", m => { var inc = Path.Combine(dir, m.Groups[1].Value); return m.Groups[1].Value == "fx.hlsl" && !File.Exists(inc) ? Res("fx.hlsl") : File.ReadAllText(inc); }); int low = 0; { var m = System.Text.RegularExpressions.Regex.Match(src, @"#define\s+LOW\s+(\d+)"); if (m.Success) low = int.Parse(m.Groups[1].Value); }
+            var look = Path.Combine(dir, "look.hlsl"); string src = isVid ? VIDEO : File.Exists(look) ? File.ReadAllText(look) : Effect(Said(dir, "effect", ""), Said(dir, "mode", "span")) ?? STILL; bool plain = !File.Exists(look) && src != STILL; src = System.Text.RegularExpressions.Regex.Replace(src, "#include \"([^\"]+)\"", m => { var inc = Path.Combine(dir, m.Groups[1].Value); return m.Groups[1].Value == "fx.hlsl" && !File.Exists(inc) ? Res("fx.hlsl") : File.ReadAllText(inc); }); int low = 0; { var m = System.Text.RegularExpressions.Regex.Match(src, @"#define\s+LOW\s+(\d+)"); if (m.Success) low = int.Parse(m.Groups[1].Value); }
             src = new string(((rain ? "#define RAIN\n" : "") + Res("kit.hlsl") + "\n#line 1 \"look\"\n" + src + "\n#line 1 \"tail\"\n" + Res("tail.hlsl")).Select(ch => ch < 128 ? ch : '?').ToArray());
             var cdir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cache", "shaders"); Directory.CreateDirectory(cdir); IntPtr vsh, psh, plo = IntPtr.Zero; byte[] bv = Shader(cdir, src, "vs", "vs_5_0"), bp = Shader(cdir, src, "ps", "ps_5_0"), bl = low > 0 ? Shader(cdir, src, "psLow", "ps_5_0") : null;
             fixed (byte* p = bv) Ok(M<FSh>(dev, 12)(dev, (IntPtr)p, (UIntPtr)bv.Length, IntPtr.Zero, out vsh), "vs"); fixed (byte* p = bp) Ok(M<FSh>(dev, 15)(dev, (IntPtr)p, (UIntPtr)bp.Length, IntPtr.Zero, out psh), "ps"); hold.Add(vsh); hold.Add(psh); if (bl != null) { fixed (byte* p = bl) Ok(M<FSh>(dev, 15)(dev, (IntPtr)p, (UIntPtr)bl.Length, IntPtr.Zero, out plo), "ps low"); hold.Add(plo); }
             var views = new IntPtr[10]; if (isVid) { vid = Open(dev, vf); views[0] = Make(dev, vid.w, vid.h, 87, null, 0, 0x28, out vid.tex); }
-            else for (int i = 0; i < 8; i++) foreach (var x in new[] { ".bdl", ".png", ".jpg" }) { var f = Path.Combine(dir, "t" + i + x); if (i == 0 && !File.Exists(look) && x == ".png") { f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cache", "scene.png"); if (!File.Exists(f)) f = Path.Combine(dir, "wallpaper.jpg"); } if (File.Exists(f)) { views[i] = Layer(dev, f); break; } }
+            else for (int i = 0; i < 8; i++) foreach (var x in new[] { ".bdl", ".png", ".jpg" }) { var f = Path.Combine(dir, "t" + i + x); if (i == 0 && plain) f = Path.Combine(dir, Path.GetFileName(Said(dir, "image", "wallpaper.jpg"))); else if (i == 0 && !File.Exists(look) && x == ".png") { f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cache", "scene.png"); if (!File.Exists(f)) f = Path.Combine(dir, "wallpaper.jpg"); } if (File.Exists(f)) { views[i] = Layer(dev, f); break; } } if (!isVid && views[0] == IntPtr.Zero) { var f = Path.Combine(dir, "wallpaper.jpg"); if (File.Exists(f)) views[0] = Layer(dev, f); }
             views[8] = Noise(dev); IntPtr ltex = IntPtr.Zero, lrt = IntPtr.Zero; int lw = 0, lh = 0; if (low > 0) { lw = (3000 + low - 1) / low; lh = (1920 + low - 1) / low; views[9] = Make(dev, lw, lh, 10, null, 0, 0x28, out ltex); Ok(M<F2>(dev, 9)(dev, ltex, IntPtr.Zero, out lrt), "low target"); hold.Add(ltex); hold.Add(lrt); } hold.AddRange(views.Where(x => x != IntPtr.Zero));
             IntPtr back, rtv, cb, rs; var iid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Ok(M<FGetB>(sc, 9)(sc, 0, ref iid, out back), "back buffer"); Ok(M<F2>(dev, 9)(dev, back, IntPtr.Zero, out rtv), "target"); hold.Add(back); hold.Add(rtv);
             IntPtr mid = IntPtr.Zero, midRt = IntPtr.Zero, midTex, pfit = IntPtr.Zero; if (q != 1) { mid = Make(dev, DW, DH, 87, null, 0, 0x28, out midTex); Ok(M<F2>(dev, 9)(dev, midTex, IntPtr.Zero, out midRt), "picture target"); hold.Add(mid); hold.Add(midTex); hold.Add(midRt); var bf = Shader(cdir, FIT, "ps", "ps_5_0"); fixed (byte* p = bf) Ok(M<FSh>(dev, 15)(dev, (IntPtr)p, (UIntPtr)bf.Length, IntPtr.Zero, out pfit), "ps fit"); hold.Add(pfit); }

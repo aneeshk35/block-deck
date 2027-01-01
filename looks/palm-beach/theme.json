@@ -1,0 +1,17 @@
+{
+ "name": "Palm Beach",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "62,202,222",
+ "widgets": "clean",
+ "rain": false,
+ "order": 77,
+ "photo": {
+  "title": "Palm Beach (Unsplash)",
+  "artist": "Simon Spring",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/BJ-FvNGCfEY"
+ },
+ "credit": "Photo by Simon Spring on Unsplash, https://unsplash.com/photos/BJ-FvNGCfEY Cropped, sharpened and made to move."
+}

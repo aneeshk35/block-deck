@@ -1,0 +1,17 @@
+{
+ "name": "Snow City",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "City",
+ "accent": "173,177,219",
+ "widgets": "clean",
+ "rain": false,
+ "order": 90,
+ "photo": {
+  "title": "Snow City (Unsplash)",
+  "artist": "Marcin Skalij",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/rGmoNa2CsXI"
+ },
+ "credit": "Photo by Marcin Skalij on Unsplash, https://unsplash.com/photos/rGmoNa2CsXI Cropped, sharpened and made to move."
+}

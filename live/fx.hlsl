@@ -16,9 +16,21 @@
 float gustAt(float2 p){float a=vn(float2(p.x/520.-t*.34*WINDSPEED*sign(WIND),p.y/900.+3.)),b=vn(float2(p.x/170.-t*.62*WINDSPEED*sign(WIND),p.y/260.+9.));return saturate(a*.95+b*.35-.25);}
 // how far the wind pushes a leaf from its place
 float2 swayAt(float2 p,float s){float g=.25+.9*gustAt(p);float2 q=p/46.;float2 n=vn2(q+float2(t*1.15*WINDSPEED,t*.35))-.5,f=vn2(p/13.+float2(t*2.3*WINDSPEED,-t*1.7))-.5;float slow=sin(t*1.25*WINDSPEED+p.x*.0062+p.y*.0031+4.*vn(p/300.));return float2(WIND*(slow*.55+.35)*g+n.x*1.3*g+f.x*.55*g,(n.y*.8+f.y*.45)*g+.12*slow*g)*s;}
+#ifdef PLAIN               // a photo nobody has looked at yet: go by colour and place. PLAINWATER 1 = the lower part is water
+#ifndef PLAINWATER
+#define PLAINWATER 0.
+#endif
+float2 cover(float2 p){float2 z;T0.GetDimensions(z.x,z.y);return (p-REF*.5)/(z*max(REF.x/z.x,REF.y/z.y))+.5;}
+float4 pic(float2 p){return T0.SampleLevel(S,cover(p),0);}
+float4 whats(float2 p){float3 c=.25*(pic(p+float2(9,4)).rgb+pic(p+float2(-9,-4)).rgb+pic(p+float2(-4,9)).rgb+pic(p+float2(4,-9)).rgb);float y=p.y/REF.y,hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b)),sat=(hi-lo)/max(hi,.04);
+ float leaf=max(smoothstep(.02,.09,c.g-max(c.b,c.r*.93)),smoothstep(.10,.30,c.r-c.b)*smoothstep(.02,.08,c.g-c.b))*smoothstep(.22,.42,sat)*smoothstep(.06,.14,hi)*(1.-smoothstep(.80,.95,hi));float w=PLAINWATER*smoothstep(.60,.72,y);
+ return float4(leaf*(1.-w),w,smoothstep(.55,.25,y)*(1.-leaf),0);}
+float4 more(float2 p){return float4(smoothstep(.15,1.,p.y/REF.y)*.9,0,0,0);}
+#else
 float4 pic(float2 p){return T0.SampleLevel(S,p/REF,0);}
 float4 whats(float2 p){return T1.SampleLevel(S,p/REF,0);}
 float4 more(float2 p){return T2.SampleLevel(S,p/REF,0);}
+#endif
 // the picture streaming along v without ever running out: two copies take turns
 float3 stream(float2 p,float2 v,float cyc,float nz){float n=vn(p/nz);float a=frac(t/cyc+n),b=frac(a+.5);float w=abs(2.*a-1.);return lerp(pic(p-v*(a-.5)).rgb,pic(p-v*(b-.5)).rgb,w);}
 float lum(float3 c){return dot(c,float3(.3,.59,.11));}
@@ -61,7 +73,7 @@ float3 scene(float2 p){
   #ifdef RAINFALL
   r+=drops(at*float2(1.,2.4),lerp(16.,74.,z.r),1.15,.75,3.)*1.1*RAINFALL;
   #endif
-  float2 o=r*float2(.55,1.)*lerp(2.2,13.,z.r)*WATER;o*=whats(at+o).g;float3 w=pic(at+o).rgb;float l=lum(w);float sp=pow(saturate(r.y*.9+.15),3.);w+=w*sp*smoothstep(.25,.85,l)*.9*WATER;w*=1.+.10*r.x*WATER;c=lerp(c,w,m.g);}
+  float2 o=r*float2(.55,1.)*lerp(2.2,13.,z.r)*WATER;o*=whats(at+o).g;float3 w=pic(at+o).rgb;float l=lum(w);float sp=pow(saturate(r.y*.9+.15),3.);w+=w*sp*smoothstep(.15,.45,l)*(1.-.88*smoothstep(.38,.72,l))*.5*WATER;w*=1.+.06*r.x*WATER;c=lerp(c,w,m.g);}
 #endif
 #ifdef FALLS             // falling water
  if(z.b>.01){float3 f=stream(at,float2(0.,FALLS),.9+.6*far,38.);float n=vn(float2(at.x/5.,at.y/60.-t*3.4))*.6+vn(float2(at.x/11.,at.y/120.-t*2.5))*.6;f*=.80+.42*n;c=lerp(c,f,z.b);}

@@ -1,0 +1,17 @@
+{
+ "name": "Milky Way",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Space",
+ "accent": "116,164,215",
+ "widgets": "clean",
+ "rain": false,
+ "order": 78,
+ "photo": {
+  "title": "Milky Way (Unsplash)",
+  "artist": "Benjamin Voros",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/phIFdC6lA4E"
+ },
+ "credit": "Photo by Benjamin Voros on Unsplash, https://unsplash.com/photos/phIFdC6lA4E Cropped, sharpened and made to move."
+}

@@ -1,0 +1,17 @@
+{
+ "name": "Emerald Lake",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "150,215,212",
+ "widgets": "clean",
+ "rain": false,
+ "order": 72,
+ "photo": {
+  "title": "Emerald Lake (Unsplash)",
+  "artist": "Adam Vradenburg",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/GA09PKfRIQY"
+ },
+ "credit": "Photo by Adam Vradenburg on Unsplash, https://unsplash.com/photos/GA09PKfRIQY Cropped, sharpened and made to move."
+}

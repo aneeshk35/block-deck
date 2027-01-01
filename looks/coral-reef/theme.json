@@ -1,0 +1,17 @@
+{
+ "name": "Coral Reef",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "65,166,224",
+ "widgets": "clean",
+ "rain": false,
+ "order": 85,
+ "photo": {
+  "title": "Coral Reef (Unsplash)",
+  "artist": "Oleksandr Sushko",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/ocaO7-Y2UBk"
+ },
+ "credit": "Photo by Oleksandr Sushko on Unsplash, https://unsplash.com/photos/ocaO7-Y2UBk Cropped, sharpened and made to move."
+}

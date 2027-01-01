@@ -47,7 +47,9 @@ class Theme {
     public string id, dir, name, accent, widgets, mode, category; public bool rain, still; public int order; public Dictionary<string, object> raw;
     public string Image { get { object o; return raw.TryGetValue("image", out o) && o is string s && s != "" ? Path.Combine(dir, s) : null; } }
     // a look with its own moving scene or video, as opposed to a plain picture
-    public bool Live { get { object o; return File.Exists(Path.Combine(dir, "look.hlsl")) || File.Exists(Path.Combine(dir, raw.TryGetValue("video", out o) && o is string s && s != "" ? s : "video.mp4")); } }
+    /// <summary>A photo with a ready-made effect, drawn by the engine.</summary>
+    public bool Moves { get { object o; return mode == "span" && raw.TryGetValue("effect", out o) && o is string s && s != "" && s != "none" && GlassWidgets.Features.Photos.PhotoEffects.Checked(s) == s; } }
+    public bool Live { get { object o; return Moves || File.Exists(Path.Combine(dir, "look.hlsl")) || File.Exists(Path.Combine(dir, raw.TryGetValue("video", out o) && o is string s && s != "" ? s : "video.mp4")); } }
     /// <summary>What's known about the photo a look was made from: "artist", "title", "page", "source" and so on. Null when there's nothing.</summary>
     public string Photo(string what) { object o; return raw.TryGetValue("photo", out o) && o is Dictionary<string, object> d && d.TryGetValue(what, out o) && o is string s && s != "" ? s : null; }
     public bool Unsplash { get { return Photo("source") == "unsplash"; } }

@@ -6,8 +6,8 @@ Living wallpapers, 65 desktop widgets and one button that hides every window. Fo
 
 *Drawn from a look and widgets with made-up data, not a screenshot.*
 
-- **Looks.** 26 wallpapers across all your screens. 16 of them move: fog pours through valleys, a black hole bends the
-  stars, traffic flies through a city in the rain. The rest are still photos.
+- **Looks.** 55 wallpapers across all your screens, and all of them move: leaves sway, lakes ripple, fog pours through
+  valleys, a black hole bends the stars, traffic flies through a city in the rain.
 - **Rain on glass.** Every look has its own switch for raindrops.
 - **Photos from Unsplash.** Search free photos in the app and click one to make it a look.
 - **Widgets.** Weather, music, calendar, tasks, batteries and clipboard history, plus a large set for people who write code
@@ -36,14 +36,20 @@ menu. General > Start with Windows brings your look and widgets back after a res
 
 ![The twelve looks made for BlockDeck](docs/pictures/looks.jpg)
 
-Click a picture to put it on. It spreads over all your screens. Previous and Next go through the looks and skip the still
-pictures. Moving looks pause while windows cover your screens or a full-screen game runs.
+Click a picture to put it on. It spreads over all your screens. Previous and Next go through the looks and skip still
+pictures you added yourself. Moving looks pause while windows cover your screens or a full-screen game runs.
 
-These four move too, and are made from real photos:
+These four are made from real photos, cut into layers:
 
 | Misty Peaks | Autumn Valley | Stormy Lake | Neon City Rain |
 | --- | --- | --- | --- |
 | ![Misty Peaks](looks/misty-peaks/thumb.jpg) | ![Autumn Valley](looks/autumn-valley/thumb.jpg) | ![Stormy Lake](looks/stormy-lake/thumb.jpg) | ![Neon City Rain](looks/neon-city/thumb.jpg) |
+
+And there are 29 from photos on Unsplash, such as these:
+
+| Red Forest | Shinjuku Rain | Emerald Lake | Milky Way |
+| --- | --- | --- | --- |
+| ![Red Forest](looks/red-forest/thumb.jpg) | ![Shinjuku Rain](looks/shinjuku-rain/thumb.jpg) | ![Emerald Lake](looks/emerald-lake/thumb.jpg) | ![Milky Way](looks/milky-way/thumb.jpg) |
 
 Photos by Jörg Braukmann, Rbrechko, Isiwal (CC BY-SA 4.0) and David Zhang (CC BY-SA 2.0), changed. Every photo, its author
 and its licence are in [CREDITS.md](CREDITS.md).

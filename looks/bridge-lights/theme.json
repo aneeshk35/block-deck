@@ -1,0 +1,17 @@
+{
+ "name": "Bridge Lights",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "City",
+ "accent": "222,187,114",
+ "widgets": "clean",
+ "rain": false,
+ "order": 62,
+ "photo": {
+  "title": "Bridge Lights (Unsplash)",
+  "artist": "Venti Views",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/_MjAjDQQgrY"
+ },
+ "credit": "Photo by Venti Views on Unsplash, https://unsplash.com/photos/_MjAjDQQgrY Cropped, sharpened and made to move."
+}

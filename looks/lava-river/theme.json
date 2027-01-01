@@ -1,0 +1,17 @@
+{
+ "name": "Lava River",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "218,163,118",
+ "widgets": "clean",
+ "rain": false,
+ "order": 83,
+ "photo": {
+  "title": "Lava River (Unsplash)",
+  "artist": "Tetiana GRY",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/80x3QULJDN4"
+ },
+ "credit": "Photo by Tetiana GRY on Unsplash, https://unsplash.com/photos/80x3QULJDN4 Cropped, sharpened and made to move."
+}
