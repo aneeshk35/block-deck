@@ -120,7 +120,7 @@ internal sealed class TextClockView(TextClockStore store) : OriginalView<TextClo
         }
         else
         {
-            const double down = 7;
+            const double down = 6;
             const double pt = 4.0 / 3;
             var f = Fit(Face.Light, 76 * pt, 22 * pt);
             front.Text(day, Face.Light, 76 * pt * f, middle, down, White, TextAlignment.Center, 22 * pt * f);

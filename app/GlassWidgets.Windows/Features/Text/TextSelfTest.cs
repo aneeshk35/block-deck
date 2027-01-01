@@ -46,6 +46,13 @@ internal sealed class TextSelfTest : SelfTest
             ("textCalendar", () => { var s = new TextClockStore(true, "textCalendar"); s.SetStyle(new TextStyle(Accent: "mint")); return new TextCalendarView(s) { Now = then }; }) })
             Models.ShapeSheet.Draw("then-" + kind, make, p => Check(false, p), () => Check(true, kind), Brushes.Black, bare: true, sizes: [WidgetSizes.For(WidgetCatalog.Find(kind)!)[2]]);
 
+        // And its clean lettering, on a wallpaper of that evening.
+        foreach (var (kind, make) in new (string, Func<FeatureView>)[] {
+            ("textClock", () => { var s = new TextClockStore(true); s.SetStyle(new TextStyle("clean", "white")); return new TextClockView(s) { Now = then.AddMinutes(40) }; }),
+            ("textStats", () => { var s = new TextStatsStore(true); s.SetStyle(new TextStyle("clean", "white")); return new TextStatsView(s) { Now = then }; }),
+            ("textCalendar", () => { var s = new TextClockStore(true, "textCalendar"); s.SetStyle(new TextStyle("clean", "white")); return new TextCalendarView(s) { Now = then.AddDays(9) }; }) })
+            Models.ShapeSheet.Draw("then-clean-" + kind, make, p => Check(false, p), () => Check(true, kind), Brushes.Black, bare: true, sizes: [WidgetSizes.For(WidgetCatalog.Find(kind)!)[2]]);
+
         var sky = new LinearGradientBrush(Color.FromRgb(214, 232, 250), Color.FromRgb(255, 250, 236), 90);
         foreach (var lettering in new[] { "pixel", "clean" })
             foreach (var (name, wallpaper) in new (string, Brush?)[] { ("dark", null), ("bright", sky) })

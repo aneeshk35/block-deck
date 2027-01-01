@@ -26,12 +26,22 @@ internal static class Letters
 
     internal static bool Covers(string text) => Plain(text).All(c => PixelFont.Value.CharacterToGlyphMap.ContainsKey(c));
 
+    private static FontWeight Weight(Face face) => face switch { Face.Light => FontWeights.Light, Face.Semilight => FontWeight.FromOpenTypeWeight(350), Face.Regular => FontWeights.Normal, _ => FontWeights.SemiBold };
+
     private static GlyphTypeface? Font(Face face)
     {
         if (face == Face.Pixel) return PixelFont.Value;
-        var weight = face switch { Face.Light => FontWeights.Light, Face.Semilight => FontWeight.FromOpenTypeWeight(350), Face.Regular => FontWeights.Normal, _ => FontWeights.SemiBold };
-        return new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, weight, FontStretches.Normal).TryGetGlyphTypeface(out var g) ? g : null;
+        return new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, Weight(face), FontStretches.Normal).TryGetGlyphTypeface(out var g) ? g : null;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(char, char, Face), double> Pairs = [];
+
+    /// <summary>How much closer than usual a letter stands to the next one, like A and Y, in font sizes.</summary>
+    private static double Closer(char a, char b, Face face) => Pairs.GetOrAdd((a, b, face), _ =>
+    {
+        double Wide(string s) => new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, Weight(face), FontStretches.Normal), 1000, Brushes.White, 1).WidthIncludingTrailingWhitespace / 1000;
+        return Wide($"{a}{b}") - Wide($"{a}") - Wide($"{b}");
+    });
 
     /// <summary>A line of text with its baseline at 0, and its width with the space after the last letter, as Windows counts it.</summary>
     /// <param name="spread">Extra space after each letter, in font sizes.</param>
@@ -49,8 +59,9 @@ internal static class Letters
         }
         var all = new GeometryGroup { FillRule = FillRule.Nonzero };
         var x = 0.0;
-        foreach (var c in text)
+        for (var i = 0; i < text.Length; i++)
         {
+            var c = text[i];
             var glyph = font.CharacterToGlyphMap[c];
             if (c != ' ')
             {
@@ -58,7 +69,7 @@ internal static class Letters
                 one.Transform = new TranslateTransform(x, 0);
                 all.Children.Add(one);
             }
-            x += (font.AdvanceWidths[glyph] + spread) * size;
+            x += (font.AdvanceWidths[glyph] + spread + (face != Face.Pixel && i + 1 < text.Length ? Closer(c, text[i + 1], face) : 0)) * size;
         }
         all.Freeze();
         return (all, x);
