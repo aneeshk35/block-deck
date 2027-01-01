@@ -29,7 +29,7 @@ public sealed class LiveDiffStore : WidgetStore
 
     public LiveDiffStore(bool sample) : base(sample, "liveDiff")
     {
-        if (sample) Projects = [new(@"C:\Code\storefront", 2, true, new(1284, 318, 24)), new(@"C:\Code\api-server", 1, true, new(212, 64, 9)), new(@"C:\Code\docs-site", 1, false, new())];
+        if (sample) Projects = [new(@"C:\Code\storefront", 2, true, new(1284, 318, 24)), new(@"C:\Code\api-server", 1, true, new(212, 64, 9)), new(@"C:\Code\mobile-app", 1, true, new(96, 12, 4)), new(@"C:\Code\docs-site", 1, false, new())];
     }
 
     // Only touched inside Refresh, which never overlaps.

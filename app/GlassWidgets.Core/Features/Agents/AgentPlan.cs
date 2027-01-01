@@ -8,7 +8,7 @@ public sealed class AgentPlanStore : AgentFeedStore
     public AgentPlanStore(bool sample) : base(sample, "agentPlan")
     {
         if (!sample) return;
-        Sessions = [Sessions[0], Sessions[1] with { State = AgentState.Working, TurnStarted = DateTime.UtcNow.AddSeconds(-190) }, Sessions[2]];
+        Sessions = [Sample("a"), Sample("d"), Sample("b") with { State = AgentState.Working, TurnStarted = DateTime.UtcNow.AddSeconds(-190) }, Sample("c")];
         _clock.Update(Sessions, DateTime.UtcNow);
     }
 
