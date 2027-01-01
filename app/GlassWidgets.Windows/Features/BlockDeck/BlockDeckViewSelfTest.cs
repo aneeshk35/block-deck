@@ -17,7 +17,7 @@ namespace GlassWidgets.Windows.Features.BlockDeck;
 /// </summary>
 internal sealed class BlockDeckViewSelfTest : SelfTest
 {
-    private static readonly (double Width, double Height)[] Sizes = [(164, 164), (253, 164), (342, 164), (431, 253), (520, 253), (342, 342), (698, 342)];
+    private static readonly (double Width, double Height)[] Sizes = [(164, 164), (253, 164), (342, 164), (358, 164), (358, 358), (431, 253), (520, 253), (342, 342), (698, 342)];
 
     public override Task Run()
     {
@@ -81,6 +81,8 @@ internal sealed class BlockDeckViewSelfTest : SelfTest
                 Check(Math.Abs(view.ActualWidth - width) < 1 && Math.Abs(view.ActualHeight - height) < 1, $"{name} fills its glass: {view.ActualWidth}x{view.ActualHeight} of {width}x{height}");
                 foreach (var problem2 in Trouble(view, new(0, 0, width, height))) Check(false, $"{name} at {width}x{height}: {problem2}");
                 var buttons = Find<Button>(view).ToList();
+                var others = buttons.RemoveAll(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Put on ", StringComparison.Ordinal));
+                Check(others == (height < 320 || status == null ? 0 : Math.Min(status.Looks.Count(l => l.Id != status.Current), (int)((width - 24) / 83))), $"{name} at {width}x{height}: {others} other looks");
                 Check(status == null ? buttons.Count == (state == BlockDeckState.Missing ? 1 : 0) : buttons.Count(b => System.Windows.Automation.AutomationProperties.GetName(b) != "All looks") == (width < 230 ? 4 : 5), $"{name} at {width}x{height}: {buttons.Count} buttons");
                 if (busy) Check(buttons.All(b => !b.IsEnabled), $"{name}: no button works meanwhile");
                 Check(buttons.All(b => System.Windows.Automation.AutomationProperties.GetName(b).Length > 0), $"{name}: every button has a name");

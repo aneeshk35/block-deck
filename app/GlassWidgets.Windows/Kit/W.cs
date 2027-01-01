@@ -205,7 +205,10 @@ internal static class W
 
     // ---- Buttons
 
-    private static readonly ControlTemplate FlatTemplate = (ControlTemplate)XamlReader.Parse("""
+    /// <summary>Sealed, so any thread can draw with it: the self-tests have several.</summary>
+    private static ControlTemplate Template(string xaml) { var t = (ControlTemplate)XamlReader.Parse(xaml); t.Seal(); return t; }
+
+    private static readonly ControlTemplate FlatTemplate = Template("""
         <ControlTemplate TargetType="Button" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
@@ -320,7 +323,7 @@ internal static class W
         return box;
     }
 
-    private static readonly ControlTemplate FieldTemplate = (ControlTemplate)XamlReader.Parse("""
+    private static readonly ControlTemplate FieldTemplate = Template("""
         <ControlTemplate TargetType="TextBox" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <Border x:Name="line" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}">
             <Grid>

@@ -9,6 +9,9 @@ public sealed record SensorRecord(string App, bool Packaged, long Start, long St
 /// <summary>The microphone or camera is on: who uses it ("Zoom", "Zoom +1") and since when (UTC).</summary>
 public sealed record SensorUse(string? Name, DateTime? Since);
 
+/// <summary>A program that used the microphone, the camera or both, and is done. Ended is UTC.</summary>
+public sealed record SensorPast(string Name, bool Mic, bool Camera, DateTime Ended, TimeSpan Length);
+
 public static class OnAir
 {
     /// <summary>Program paths are kept with # where the \ goes: "C:#Program Files#Zoom#bin#Zoom.exe".</summary>
@@ -23,6 +26,25 @@ public static class OnAir
         var live = records.Where(r => r is { Stop: 0, Start: > 0 }).Select(r => (Record: r, Since: Time(r.Start))).Where(r => r.Since is { } t && t >= started && t <= now.AddMinutes(1) && running(r.Record))
             .OrderBy(r => r.Since).ToList();
         return live.Count == 0 ? null : new SensorUse(Joined(live.Select(r => name(r.Record)).OfType<string>()), live[0].Since);
+    }
+
+    /// <summary>
+    /// Who used the microphone or camera before, the latest first. Windows keeps only the last time of each program, and
+    /// a call that used both is one line.
+    /// </summary>
+    public static List<SensorPast> Past(IEnumerable<SensorRecord> mic, IEnumerable<SensorRecord> camera, DateTime now, int limit, Func<SensorRecord, string?> name)
+    {
+        var all = mic.Select(r => (Record: r, Mic: true)).Concat(camera.Select(r => (Record: r, Mic: false)))
+            .Where(r => r.Record is { Start: > 0, Stop: > 0 } && r.Record.Stop >= r.Record.Start)
+            .Select(r => (r.Record, r.Mic, Start: Time(r.Record.Start), Stop: Time(r.Record.Stop))).Where(r => r.Start != null && r.Stop <= now.AddMinutes(1)).ToList();
+        return [.. all.GroupBy(r => r.Record.App, StringComparer.OrdinalIgnoreCase).Select(g =>
+            {
+                var last = g.MaxBy(r => r.Stop);
+                // The other one counts when it was on during the same use.
+                var together = g.Where(r => r.Stop >= last.Start).ToList();
+                return (last.Record, Mic: together.Any(r => r.Mic), Camera: together.Any(r => !r.Mic), Ended: last.Stop!.Value, Length: last.Stop.Value - together.Min(r => r.Start)!.Value);
+            })
+            .OrderByDescending(p => p.Ended).Take(limit).Select(p => new SensorPast(name(p.Record) ?? "A program", p.Mic, p.Camera, p.Ended, p.Length))];
     }
 
     private static DateTime? Time(long file) { try { return DateTime.FromFileTimeUtc(file); } catch (ArgumentOutOfRangeException) { return null; } }

@@ -383,7 +383,7 @@ internal sealed class VinylView : FeatureView<NowPlayingStore>
     private static string Saved => Prefs.Get("vinyl.room", "");
 
     /// <summary>Lantern Room, a 3D room with this turntable in it: where it was last chosen, or in its project's folder on the desktop. Null on most PCs.</summary>
-    public static string? Room
+    public static string? Lantern
     {
         get
         {
@@ -401,7 +401,7 @@ internal sealed class VinylView : FeatureView<NowPlayingStore>
             panel.Children.Clear();
             panel.Children.Add(O.Stack(
                 O.Text("A turntable that plays along with Spotify or any other player on this PC: the record turns, and the arm moves along with the song."),
-                Room != null ? O.Setting("The full 3D room", "Opens the Lantern Room app", O.Button("Open Lantern Room", Open)) : null,
+                Lantern != null ? O.Setting("The full 3D room", "Opens the Lantern Room app", O.Button("Open Lantern Room", Open)) : null,
                 Saved.Length > 0 ? O.Link("Choose another Lantern Room.exe…", () =>
                 {
                     var d = new Microsoft.Win32.OpenFileDialog { Filter = "Programs|*.exe", Title = "Lantern Room.exe" };
@@ -416,7 +416,7 @@ internal sealed class VinylView : FeatureView<NowPlayingStore>
 
     public static void Open()
     {
-        if (Room is not { } room) return;
+        if (Lantern is not { } room) return;
         try { Process.Start(new ProcessStartInfo(room) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(room)! })?.Dispose(); }
         catch (Exception e) { Log.Error("Vinyl", e); }
     }

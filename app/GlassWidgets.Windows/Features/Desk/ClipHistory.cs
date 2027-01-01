@@ -259,6 +259,11 @@ internal sealed class ClipHistoryStore : WidgetStore
             Item(ClipKind.Text, "npm run build", 9),
             Item(ClipKind.Files, @"C:\Sample\Budget 2027.xlsx", 24),
             Item(ClipKind.Text, "Dear Maya, thank you for the lovely flowers", 41),
+            Item(ClipKind.Text, "Flight lands 18:40, gate B12", 58),
+            Item(ClipKind.Link, "https://maps.example.com/harbour-cafe", 75),
+            Item(ClipKind.Text, "Milk, bread, two lemons, basil", 130),
+            Item(ClipKind.Text, "git switch -c summer-layout", 190),
+            Item(ClipKind.Files, @"C:\Sample\Invitation.pdf", 220),
             Item(ClipKind.Text, "hello@example.com", 300, true),
             Item(ClipKind.Text, "Order 48-2210", 900, true),
         ]);
@@ -372,8 +377,9 @@ internal static class ClipReader
 
 internal sealed class ClipHistoryView(ClipHistoryStore store) : FeatureView<ClipHistoryStore>(store)
 {
-    /// <summary>Under the header there's room for this many lines of 20.</summary>
-    private const int Lines = 5, PinsShown = 3;
+    private const int PinsShown = 3;
+    /// <summary>Under the header Medium has room for this many lines of 20, and Large for this much altogether.</summary>
+    private const int Lines = 5, Tall = 300, Dense = 27, Roomy = 44;
     private int _page;
     private bool _searching;
     private string _query = "";
@@ -381,33 +387,81 @@ internal sealed class ClipHistoryView(ClipHistoryStore store) : FeatureView<Clip
 
     protected override TimeSpan? Tick => Store.Started ? TimeSpan.FromSeconds(30) : null;
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Medium);
+
+    protected override UIElement Build(Room room)
     {
         if (!Store.Started)
         {
-            var forgets = Store.Remembers ? "" : ", and forgets them when you quit";
-            return W.Frame(W.Header("clipHistory"), W.Hint($"Keeps your last {ClipRules.Items} copies on this PC{forgets}. Skips password managers.", "Start", Store.Begin));
+            var until = Store.Remembers ? "" : " until you quit";
+            return DeskPieces.Note(room, "clipHistory", "paste", room == Room.Small ? "Keep what you copy" : "Keep what you copy, to use it again", $"Your last {ClipRules.Items} copies stay on this PC{until}. Copies from password managers are skipped.", "Start", Store.Begin);
         }
-        if (Store.Deaf) return W.Frame(W.Header("clipHistory"), W.Hint("Windows isn't telling this app when you copy something.", "Try again", Store.Begin));
+        if (Store.Deaf) return DeskPieces.Note(room, "clipHistory", "warning", "Can't see copies", "Windows isn't telling this app when you copy something.", "Try again", Store.Begin);
+        if (Store.Items.Count == 0 && !_searching)
+            return Store.Paused ? DeskPieces.Note(room, "clipHistory", "pause", "Paused", "Nothing you copy is being kept.", "Keep copies again", () => Store.SetPaused(false))
+                : DeskPieces.Note(room, "clipHistory", "paste", "Nothing copied yet", "Copy something and it shows up here.", tool: PauseButton);
+        return room == Room.Small ? Small() : List(room == Room.Large);
+    }
+
+    /// <summary>The latest copy in full, and the one before it, which is the one people want back.</summary>
+    private UIElement Small()
+    {
+        var header = W.HeaderNamed(Store.Paused ? "Paused" : "Copied", Icons.Of("clipHistory"), PauseButton);
+        var items = Store.Items;
+        var body = new DockPanel();
+        if (items.Count > 1)
+        {
+            var before = items[1];
+            var row = W.Row(_copied == before.Id ? "Copied" : before.Title, mark: Mark.Of(before.Icon), strong: false, onClick: () => Copy(before), tip: "Copy again: " + before.Title);
+            var low = W.Stack(6, DeskPieces.Rule(), row);
+            DockPanel.SetDock(low, Dock.Bottom);
+            body.Children.Add(low);
+        }
+        var item = items[0];
+        FrameworkElement face;
+        if (item.Kind == ClipKind.Picture && Store.Picture(item) is { } image) { face = DeskImages.Tile(image, 9, "picture", 16); face.Height = 48; }
+        else
+        {
+            var words = W.Wrapped(item.Title, 13, null, 3);
+            (words.FontWeight, words.LineHeight, words.MaxHeight) = (FontWeights.SemiBold, 17, 51);
+            face = words;
+        }
+        var age = DateText.Short(item.Date, DateTime.UtcNow);
+        var latest = W.Flat(W.Stack(3, face, W.Quiet(_copied == item.Id ? "Copied" : age == "now" ? "Just now" : age + " ago")), () => Copy(item), "Copy again: " + item.Title);
+        (latest.HorizontalContentAlignment, latest.VerticalAlignment, latest.ToolTip) = (HorizontalAlignment.Stretch, VerticalAlignment.Top, "Click to copy again");
+        body.Children.Add(latest);
+        var all = new Grid { Children = { body } };
+        if (Store.Problem is { } problem) all.Children.Add(DeskPieces.Toast(problem));
+        return W.Frame(header, all, 7);
+    }
+
+    private UIElement List(bool large)
+    {
         var items = Store.Items;
         var pins = _searching ? [] : items.Where(i => i.Pinned).Take(PinsShown).ToList();
         var query = _query.Trim();
         var found = _searching && query.Length > 0
             ? items.Where(i => i.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) || i.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList()
             : items.Where(i => !pins.Contains(i)).ToList();
-        var rows = Lines - (pins.Count > 0 ? 1 : 0) - (_searching ? 1 : 0);
+        var extras = (pins.Count > 0 ? 1 : 0) + (_searching ? 1 : 0);
+        // A short list gets taller rows that say more, so a big widget doesn't end half empty.
+        var room = Tall - extras * 32;
+        var roomy = large && found.Count <= room / Roomy;
+        var rows = large ? room / (roomy ? Roomy : Dense) : Lines - extras;
+        var height = large ? Math.Floor((double)room / rows) : 20;
         _page = Paging.Fix(_page, found.Count, rows);
 
         var lines = new List<UIElement?>();
-        if (_searching) lines.Add(new Border { Height = 20, Child = Field });
+        if (_searching) lines.Add(new Border { Height = large ? 24 : 22, Child = Field });
         if (pins.Count > 0) lines.Add(Pins(pins));
-        lines.AddRange(Paging.Slice(found, _page, rows).Select(Row));
+        lines.AddRange(Paging.Slice(found, _page, rows).Select(i => roomy ? TallRow(i) : Row(i, height)));
         if (found.Count == 0) lines.Add(Quiet(pins.Count > 0));
-        var body = W.Stack(2, [.. lines]);
+        var body = W.Stack(large ? 0 : 2, [.. lines]);
+        if (large) for (var i = 0; i < extras; i++) ((FrameworkElement)body.Children[i]).Margin = new Thickness(0, 0, 0, 8);
         var all = new Grid();
         all.Children.Add(body);
-        if (Store.Problem is { } problem) all.Children.Add(Note(problem));
-        return W.Frame(Header(items, pins.Count > 0, Paging.Pages(found.Count, rows)), all, 6);
+        if (Store.Problem is { } problem) all.Children.Add(DeskPieces.Toast(problem));
+        return W.Frame(Header(items, pins.Count > 0, Paging.Pages(found.Count, rows)), all, large ? 10 : 6);
     }
 
     private FrameworkElement Header(IReadOnlyList<ClipItem> items, bool pins, int pages)
@@ -419,8 +473,10 @@ internal sealed class ClipHistoryView(ClipHistoryStore store) : FeatureView<Clip
         return W.Header("clipHistory", W.Line(0,
             DeskPieces.Pager(_page, pages, p => { _page = p; Rebuild(); }),
             W.IconButton(_searching ? "x" : "search", _searching ? "Close search" : "Search", Search, 10),
-            W.IconButton(Store.Paused ? "play" : "pause", Store.Paused ? "Keep copies again" : "Pause", () => Store.SetPaused(!Store.Paused), 10)), clear);
+            PauseButton), clear);
     }
+
+    private Button PauseButton => W.IconButton(Store.Paused ? "play" : "pause", Store.Paused ? "Keep copies again" : "Pause", () => Store.SetPaused(!Store.Paused), 10);
 
     private TextBox Field => Keep("search", () =>
     {
@@ -448,16 +504,11 @@ internal sealed class ClipHistoryView(ClipHistoryStore store) : FeatureView<Clip
         return t;
     }
 
-    private static Border Note(string text) => new()
-    {
-        Child = Ui.Text(text, 10.5, Ui.Alert), Background = new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 3),
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-    };
-
     private Grid Pins(List<ClipItem> pins)
     {
         var row = new Grid { Height = 20 };
-        for (var i = 0; i < PinsShown; i++)
+        // Two share the whole width; one alone doesn't need it.
+        for (var i = 0; i < Math.Max(2, pins.Count); i++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition());
             if (i >= pins.Count) continue;
@@ -468,20 +519,44 @@ internal sealed class ClipHistoryView(ClipHistoryStore store) : FeatureView<Clip
             words.HorizontalContentAlignment = HorizontalAlignment.Left;
             words.ToolTip = "Click to copy again";
             inside.Children.Add(words);
-            var chip = new Border { Child = inside, Background = Ui.Chip, CornerRadius = new CornerRadius(9), Height = 18, Padding = new Thickness(1, 0, 8, 0), Margin = new Thickness(i == 0 ? 0 : 6, 0, 0, 0) };
+            var chip = new Border { Child = inside, Background = Ui.Chip, CornerRadius = new CornerRadius(9), Height = 18, HorizontalAlignment = pins.Count > 1 ? HorizontalAlignment.Stretch : HorizontalAlignment.Left, Padding = new Thickness(1, 0, 8, 0), Margin = new Thickness(i == 0 ? 0 : 6, 0, 0, 0) };
             Grid.SetColumn(chip, i);
             row.Children.Add(chip);
         }
         return row;
     }
 
-    private FrameworkElement Row(ClipItem item)
+    private FrameworkElement Row(ClipItem item, double height)
     {
         Border? picture = null;
         if (item.Kind == ClipKind.Picture && Store.Picture(item) is { } image) { picture = DeskImages.Tile(image, 4, "picture", 9); (picture.Width, picture.Height) = (28, 18); }
-        var tools = W.Line(0, W.IconButton("pin", item.Pinned ? "Unpin" : "Pin", () => Store.TogglePin(item), 9, item.Pinned), W.IconButton("x", "Forget this one", () => Store.Remove(item), 8.5));
-        var row = W.Row(item.Title, mark: Mark.Of(item.Icon), strong: false, onClick: () => Copy(item), trailing: [picture, W.Number(_copied == item.Id ? "Copied" : DateText.Short(item.Date, DateTime.UtcNow)), tools]);
+        var row = W.Row(item.Title, mark: Mark.Of(item.Icon), strong: false, onClick: () => Copy(item), trailing: [picture, W.Number(_copied == item.Id ? "Copied" : DateText.Short(item.Date, DateTime.UtcNow)), Tools(item)]);
+        row.Height = height;
         row.ToolTip = "Click to copy again";
+        return row;
+    }
+
+    private StackPanel Tools(ClipItem item) =>
+        W.Line(0, W.IconButton("pin", item.Pinned ? "Unpin" : "Pin", () => Store.TogglePin(item), 9, item.Pinned), W.IconButton("x", "Forget this one", () => Store.Remove(item), 8.5));
+
+    /// <summary>A copy with what it is and when below it, and its picture if it's one.</summary>
+    private FrameworkElement TallRow(ClipItem item)
+    {
+        FrameworkElement face;
+        if (item.Kind == ClipKind.Picture && Store.Picture(item) is { } image) { face = DeskImages.Tile(image, 8, "picture", 12); (face.Width, face.Height) = (32, 32); }
+        else face = DeskPieces.Spot(item.Icon, 32);
+        face.Margin = new Thickness(0, 0, 12, 0);
+        var what = item.Kind switch { ClipKind.Link => "Link", ClipKind.Picture => "Picture", ClipKind.Files => item.Text.Contains('\n') ? "Files" : "File", _ => "Text" };
+        var age = DateText.Short(item.Date, DateTime.UtcNow);
+        var words = W.Stack(0, Ui.Text(item.Title, 12.5, null, FontWeights.SemiBold), W.Quiet(_copied == item.Id ? "Copied" : $"{what} · {(age == "now" ? "just now" : age + " ago")}"));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var inside = new DockPanel { Background = Brushes.Transparent };
+        inside.Children.Add(face);
+        inside.Children.Add(words);
+        var b = W.Flat(inside, () => Copy(item), "Copy again: " + item.Title);
+        (b.HorizontalContentAlignment, b.ToolTip) = (HorizontalAlignment.Stretch, "Click to copy again");
+        var row = W.Split(b, Tools(item));
+        row.Height = Roomy;
         return row;
     }
 

@@ -2,8 +2,16 @@ using System.Text;
 
 namespace GlassWidgets.Features.Desk;
 
-/// <summary>This PC's own battery. Level is 0 to 1.</summary>
-public sealed record PcBattery(double Level, bool PluggedIn, bool Charging);
+/// <summary>This PC's own battery. Level is 0 to 1. Left is how long Windows thinks it lasts, when it says.</summary>
+public sealed record PcBattery(double Level, bool PluggedIn, bool Charging, TimeSpan? Left = null)
+{
+    /// <summary>"Charging", "Plugged in" or "On battery".</summary>
+    public string State => Charging ? "Charging" : PluggedIn ? "Plugged in" : "On battery";
+    public bool Low => Level < 0.15 && !PluggedIn;
+}
+
+/// <summary>How full this PC's battery was at some moment (UTC).</summary>
+public sealed record BatteryMoment(DateTime At, double Level);
 
 public sealed record DeviceBattery(string Name, double Level, string Icon);
 
@@ -16,11 +24,13 @@ public sealed record BatteryNode(string InstanceId, int Percent);
 public static class Batteries
 {
     /// <summary>From GetSystemPowerStatus. Null when there's no battery, or Windows can't say how full it is.</summary>
-    public static PcBattery? Pc(byte line, byte flag, byte percent)
+    public static PcBattery? Pc(byte line, byte flag, byte percent, uint left = uint.MaxValue)
     {
         const byte charging = 8, none = 128, unknown = 255;
         if (flag == unknown || (flag & none) != 0 || percent > 100) return null;
-        return new PcBattery(percent / 100.0, line == 1, (flag & charging) != 0);
+        return new PcBattery(percent / 100.0, line == 1, (flag & charging) != 0,
+            // Right after unplugging Windows doesn't know yet, and now and then it says something silly.
+            line == 0 && left is >= 60 and < 3 * 86_400 ? TimeSpan.FromSeconds(left) : null);
     }
 
     /// <summary>"a1:b2:c3:d4:e5:f6" as "A1B2C3D4E5F6", the way device ids hold it; null when it isn't an address.</summary>
@@ -66,6 +76,16 @@ public static class Batteries
         if (Says("phone")) return "phone";
         return category.StartsWith("Audio", StringComparison.OrdinalIgnoreCase) ? "headphones" : "bluetooth";
     }
+
+    /// <summary>One moment every few minutes, for the last hours. Returns what to keep.</summary>
+    public static List<BatteryMoment> Remember(IReadOnlyList<BatteryMoment> past, double level, DateTime now)
+    {
+        var kept = past.Where(m => m.At <= now && now - m.At < TimeSpan.FromMinutes(MomentEvery * Moments)).ToList();
+        if (kept.Count == 0 || now - kept[^1].At >= TimeSpan.FromMinutes(MomentEvery)) kept.Add(new(now, level));
+        return kept;
+    }
+
+    public const int Moments = 36, MomentEvery = 5;
 
     /// <summary>Unread: Windows wouldn't list the Bluetooth devices, so "none" would be a guess.</summary>
     public static Glance Glance(PcBattery? pc, IReadOnlyList<DeviceBattery> devices, bool loaded, bool unread = false)
