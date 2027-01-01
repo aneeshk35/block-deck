@@ -19,23 +19,26 @@ public static class WidgetSizes
 {
     public static readonly IReadOnlyList<WidgetSize> All = [new("S", Room.Small, new(2, 2)), new("M", Room.Medium, new(4, 2)), new("L", Room.Large, new(4, 4))];
 
-    /// <summary>Only for widgets that ask for it: the day across the top of a screen, as in BlockDeck's first look.</summary>
-    public static readonly WidgetSize Giant = new("XL", Room.Large, new(8, 3));
-    /// <summary>The sizes a widget can have, from small to big.</summary>
-    public static IReadOnlyList<WidgetSize> For(WidgetSpec spec) => spec.Giant ? [.. All, Giant] : All;
+    /// <summary>The sizes a widget can have, from small to big. The originals are one picture each: half as big, three quarters, and as it was.</summary>
+    public static IReadOnlyList<WidgetSize> For(WidgetSpec spec)
+    {
+        if (spec.Full is not { } full) return All;
+        Span Part(double of) => new((int)Math.Ceiling(full.Width * of), (int)Math.Ceiling(full.Height * of));
+        return [new("S", Room.Small, Part(0.5)), new("M", Room.Medium, Part(0.75)), new("L", Room.Large, full)];
+    }
 
-    public static string Title(string name) => name switch { "S" => "Small", "M" => "Medium", "XL" => "Extra large", _ => "Large" };
+    public static string Title(string name) => name switch { "S" => "Small", "M" => "Medium", _ => "Large" };
 
     public static Span Of(Room room) => All[(int)room].Span;
     public static Room RoomOf(Span span) => span.Height > 2 ? Room.Large : span.Width > 2 ? Room.Medium : Room.Small;
 
-    public static Span Usual(WidgetSpec spec, bool simple) => simple || !spec.Wide ? Of(Room.Small) : Of(Room.Medium);
+    public static Span Usual(WidgetSpec spec, bool simple) => spec.Full is { } full ? full : simple || !spec.Wide ? Of(Room.Small) : Of(Room.Medium);
 
     /// <summary>A saved size. Versions before 1.1 had other ones, which become the closest of the three.</summary>
     public static Span Read(WidgetSpec spec, bool simple, int[]? saved)
     {
-        if (saved is not { Length: 2 } || saved[0] is < 1 or > 8 || saved[1] is < 1 or > 8) return Usual(spec, simple);
-        if (spec.Giant && new Span(saved[0], saved[1]) == Giant.Span) return Giant.Span;
+        if (saved is not { Length: 2 } || saved[0] is < 1 or > 12 || saved[1] is < 1 or > 12) return Usual(spec, simple);
+        if (spec.Full is { } full) return For(spec).FirstOrDefault(s => s.Span == new Span(saved[0], saved[1]))?.Span ?? full;
         if (saved[0] * saved[1] >= 12) return Of(Room.Large);
         return Of(saved[0] > saved[1] ? Room.Medium : Room.Small);
     }
@@ -47,7 +50,7 @@ public static class WidgetSizes
     public static Span? Next(WidgetSpec spec, Span now, bool bigger)
     {
         var all = For(spec);
-        var to = (now == Giant.Span ? 3 : (int)RoomOf(now)) + (bigger ? 1 : -1);
+        var to = (spec.Full != null ? all.TakeWhile(s => s.Span != now).Count() : (int)RoomOf(now)) + (bigger ? 1 : -1);
         return to >= 0 && to < all.Count ? all[to].Span : null;
     }
 
@@ -63,7 +66,7 @@ internal sealed class WidgetSizesSelfTest : SelfTest
         Span small = WidgetSizes.Of(Room.Small), medium = WidgetSizes.Of(Room.Medium), large = WidgetSizes.Of(Room.Large);
         Check(small.X == small.Y && large.X == large.Y, "small and large are squares");
         Check(medium.Y == small.Y && medium.X == large.X, "medium is as tall as small and as wide as large");
-        WidgetSpec usualOne = WidgetCatalog.Find("vitals")!, giant = WidgetCatalog.Find("textClock")!;
+        WidgetSpec usualOne = WidgetCatalog.Find("vitals")!, original = WidgetCatalog.Find("textClock")!;
         foreach (var s in WidgetSizes.All)
         {
             Equal(WidgetSizes.RoomOf(s.Span), s.Room, s.Name + " is itself");
@@ -73,6 +76,8 @@ internal sealed class WidgetSizesSelfTest : SelfTest
             foreach (var simple in new[] { false, true })
             {
                 var usual = WidgetSizes.Usual(spec, simple);
+                foreach (var s in WidgetSizes.For(spec)) Equal(WidgetSizes.Read(spec, simple, [s.Span.Width, s.Span.Height]), s.Span, $"{spec.Id} remembers its {s.Name}");
+                if (spec.Full != null) { Equal(WidgetSizes.Read(spec, simple, [3, 3]), usual, "an original's size from before it was one"); continue; }
                 foreach (var s in WidgetSizes.All) Equal(WidgetSizes.Read(spec, simple, [s.Span.Width, s.Span.Height]), s.Span, $"{spec.Id} remembers {s.Name}");
                 Equal(WidgetSizes.Read(spec, simple, [99, 1]), usual, "an unknown size becomes the usual one");
                 Equal(WidgetSizes.Read(spec, simple, [2]), usual, "so does half a size");
@@ -83,10 +88,11 @@ internal sealed class WidgetSizesSelfTest : SelfTest
             }
         Equal(WidgetSizes.Next(usualOne, small, true), medium, "bigger"); Equal(WidgetSizes.Next(usualOne, medium, true), large, "and bigger"); Equal(WidgetSizes.Next(usualOne, large, true), (Span?)null, "the end");
         Equal(WidgetSizes.Next(usualOne, large, false), medium, "smaller"); Equal(WidgetSizes.Next(usualOne, small, false), (Span?)null, "the other end");
-        Equal(WidgetSizes.Next(giant, large, true), WidgetSizes.Giant.Span, "one of them goes on"); Equal(WidgetSizes.Next(giant, WidgetSizes.Giant.Span, true), (Span?)null, "to its own end");
-        Equal(WidgetSizes.Next(giant, WidgetSizes.Giant.Span, false), large, "and back");
-        Equal(WidgetSizes.Read(giant, false, [8, 3]), WidgetSizes.Giant.Span, "remembers XL"); Equal(WidgetSizes.Read(usualOne, false, [8, 3]), large, "nobody else has it");
-        Equal(WidgetSizes.Closest(giant, WidgetSizes.Giant.Span.X - 20, WidgetSizes.Giant.Span.Y + 20), WidgetSizes.Giant.Span, "dragged to XL"); Equal(WidgetSizes.Closest(usualOne, 2000, 300), large, "others stop at Large");
+        var own = WidgetSizes.For(original);
+        Equal(own.Count, 3, "the originals have three sizes too");
+        Equal(WidgetSizes.Next(original, own[0].Span, true), own[1].Span, "their own"); Equal(WidgetSizes.Next(original, own[2].Span, false), own[1].Span, "in both directions");
+        Equal(WidgetSizes.Next(original, own[2].Span, true), (Span?)null, "as it was is the biggest"); Equal(WidgetSizes.Next(original, own[0].Span, false), (Span?)null, "half is the smallest");
+        foreach (var s in own) Equal(WidgetSizes.Closest(original, s.Span.X - 20, s.Span.Y + 20), s.Span, "dragged to " + s.Name);
         return Task.CompletedTask;
     }
 }

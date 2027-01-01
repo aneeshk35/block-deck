@@ -80,7 +80,7 @@ The photos have the [Unsplash License](https://unsplash.com/license).
 Turn them on in the Widgets page or from the icon by the clock.
 
 - **Move** one by dragging it.
-- **Resize** it by dragging its bottom right corner, or right-click it and pick S, M, L or XL.
+- **Resize** it by dragging its bottom right corner, or right-click it and pick S, M or L.
 - **All at once:** Appearance has Smaller and Bigger for every widget, a simple look, Clean Up to put them in order, and a
   lock for their positions.
 

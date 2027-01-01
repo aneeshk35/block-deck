@@ -125,11 +125,12 @@ internal static class ShapeSheet
         return done.Task;
     }
 
-    public static void Draw(string name, Func<FeatureView> make, Action<string> problem, Action fine, Brush? backdrop = null, bool bare = false)
+    public static void Draw(string name, Func<FeatureView> make, Action<string> problem, Action fine, Brush? backdrop = null, bool bare = false, IReadOnlyList<WidgetSize>? sizes = null)
     {
-        var row = new WrapPanel { Width = 1060, Background = backdrop ?? Offscreen.Backdrop };
+        var wide = Math.Max(1060, (sizes ?? WidgetSizes.All).Max(z => z.Span.X) + GlassPanel.Edge * 2);
+        var row = new WrapPanel { Width = wide, Background = backdrop ?? Offscreen.Backdrop };
         var views = new List<(FeatureView View, Room Room)>();
-        foreach (var size in name.StartsWith("text-clock", StringComparison.Ordinal) ? WidgetSizes.For(WidgetCatalog.Find("textClock")!) : WidgetSizes.All)
+        foreach (var size in sizes ?? WidgetSizes.All)
         {
             var view = make();
             view.Fit(size.Span);
@@ -140,7 +141,7 @@ internal static class ShapeSheet
             view.Rebuild();
         }
         // No window: one would have to belong to the app, and the self-tests don't have one.
-        for (var i = 0; i < 2; i++) { row.Measure(new Size(1060, double.PositiveInfinity)); row.Arrange(new Rect(row.DesiredSize)); row.UpdateLayout(); }
+        for (var i = 0; i < 2; i++) { row.Measure(new Size(wide, double.PositiveInfinity)); row.Arrange(new Rect(row.DesiredSize)); row.UpdateLayout(); }
         foreach (var (view, room) in views)
         {
             if (view.Broken is { } broken) problem($"{name} {room}: {broken}"); else fine();

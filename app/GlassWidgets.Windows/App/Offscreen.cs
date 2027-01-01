@@ -168,7 +168,7 @@ internal static class Offscreen
     {
         foreach (var plain in new[] { false, true })
         {
-            var row = new WrapPanel { Width = 1060, Background = Backdrop };
+            var row = new WrapPanel { Width = Math.Max(1060, WidgetSizes.For(f.Spec).Max(z => z.Span.X) + GlassPanel.Edge * 2), Background = Backdrop };
             var views = new List<(FrameworkElement View, Span Span)>();
             foreach (var size in WidgetSizes.For(f.Spec))
             {

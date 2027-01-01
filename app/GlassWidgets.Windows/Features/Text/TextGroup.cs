@@ -23,11 +23,11 @@ internal sealed class TextGroup : IFeatureGroup
 }
 
 /// <summary>The lettering and the one colour. Saved by name, so a newer version can add some.</summary>
-internal sealed record TextStyle(string Lettering = "pixel", string Accent = "gold")
+internal sealed record TextStyle(string Lettering = "pixel", string Accent = "match")
 {
     public const string Match = "match";
     public static readonly (string Id, string Title, string Hex)[] Accents =
-        [("gold", "Gold", "#FFD45C"), ("mint", "Mint", "#7DFFC4"), ("sky", "Sky blue", "#8FD3FF"), ("rose", "Rose", "#FFA3BE"), ("white", "White", "#FFFFFF"), (Match, "Match the wallpaper", "")];
+        [(Match, "Match the wallpaper", ""), ("gold", "Gold", "#FFD45C"), ("mint", "Mint", "#7DFFC4"), ("sky", "Sky blue", "#8FD3FF"), ("rose", "Rose", "#FFA3BE"), ("white", "White", "#FFFFFF")];
 
     public bool Pixel => Lettering != "clean";
 
@@ -35,7 +35,7 @@ internal sealed record TextStyle(string Lettering = "pixel", string Accent = "go
     public Brush Brush(string? look)
     {
         if (Accent == Match && Hex(look) is { } own) return Ui.Hex(own);
-        return Ui.Hex(Accents.FirstOrDefault(a => a.Id == Accent && a.Hex.Length > 0) is { Hex: { } hex } ? hex : Accents[0].Hex);
+        return Ui.Hex(Accents.FirstOrDefault(a => a.Id == Accent && a.Hex.Length > 0) is { Hex: { } hex } ? hex : Accents[1].Hex);
     }
 
     /// <summary>"255,200,90" as "#FFC85A".</summary>
@@ -48,11 +48,8 @@ internal sealed record TextStyle(string Lettering = "pixel", string Accent = "go
 
     public static UIElement Options(TextStyle now, Action<TextStyle> set) => O.Stack(
         O.Pick("Lettering", [("pixel", "Pixel"), ("clean", "Clean")], now.Pixel ? "pixel" : "clean", v => set(now with { Lettering = v })),
-        O.Pick("Color", Accents.Select(a => (a.Id, a.Title)), Accents.Any(a => a.Id == now.Accent) ? now.Accent : "gold", v => set(now with { Accent = v })),
-        O.Note("Text straight on your wallpaper, without glass. Times follow the 12 or 24 hour setting of Windows."));
-
-    /// <summary>A soft shadow under the clean lettering, so it can be read on a bright sky too.</summary>
-    public static FrameworkElement Shade(FrameworkElement e) { e.Effect = new DropShadowEffect { BlurRadius = 7, ShadowDepth = 1.5, Direction = 270, Opacity = 0.6, RenderingBias = RenderingBias.Quality }; return e; }
+        O.Pick("Color", Accents.Select(a => (a.Id, a.Title)), Accents.Any(a => a.Id == now.Accent) ? now.Accent : Match, v => set(now with { Accent = v })),
+        O.Note("Straight on your wallpaper, without glass. Times follow the 12 or 24 hour setting of Windows."));
 }
 
 /// <summary>Nothing but the style: the time and the month come from the clock.</summary>
@@ -64,7 +61,7 @@ internal sealed class TextClockStore : WidgetStore
     /// <summary>The accent of the look that's on, when that's the colour to use.</summary>
     public string? Look { get; private set; }
 
-    public override TimeSpan Interval => Style.Accent == TextStyle.Match ? TimeSpan.FromSeconds(20) : Never;
+    public override TimeSpan Interval => Style.Accent == TextStyle.Match ? TimeSpan.FromSeconds(4) : Never;
     public override TimeSpan GlanceInterval => DayClock.ToNextMinute(DateTime.UtcNow);
 
     protected override void ActiveChanged(bool active)
@@ -131,7 +128,7 @@ internal sealed class TextStatsStore : SystemStore
         RefreshNow();
     }
 
-    /// <summary>The graphics card every other time, drives and the look twice a minute.</summary>
+    /// <summary>The graphics card every other time, so is the look, and drives twice a minute.</summary>
     protected override Action? More()
     {
         var turn = _turn++;
@@ -143,8 +140,8 @@ internal sealed class TextStatsStore : SystemStore
         if (turn % 15 == 0)
         {
             drives = ReadDrives();
-            look = Style.Accent == TextStyle.Match ? Looks.Core.AccentNow() : null;
         }
+        if (turn % 2 == 0) look = Style.Accent == TextStyle.Match ? Looks.Core.AccentNow() : null;
         return () =>
         {
             if (pc is { } p) (Gpu, Ghz) = p;

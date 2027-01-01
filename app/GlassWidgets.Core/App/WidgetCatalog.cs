@@ -1,6 +1,6 @@
 namespace GlassWidgets;
 
-public enum Category { Ai, Models, Code, School, ThisPc, Everyday, OtherComputer }
+public enum Category { Original, Ai, Models, Code, School, ThisPc, Everyday, OtherComputer }
 
 /// <summary>Something a widget needs before it can show everything, for the badge on its card.</summary>
 public sealed record Need(string Id, string Title, CommandTool? NeededTool = null, ServiceKey? NeededKey = null)
@@ -28,20 +28,23 @@ public sealed record WidgetSpec(string Id, string Title, string Summary, Categor
     public bool Edgeless => Fluid || Bare;
     /// <summary>A picture already, so the simple look leaves it as it is.</summary>
     public bool OneLook { get; init; }
-    /// <summary>Has one size more than the others: twice as wide as Large.</summary>
-    public bool Giant { get; init; }
+    /// <summary>One of the widgets BlockDeck started with: how much room it takes at the size it had then, which is its Large.</summary>
+    public Span? Full { get; init; }
 }
 
 public static class WidgetCatalog
 {
     public static string TitleOf(Category c) => c switch
     {
-        Category.Ai => "AI agents", Category.Models => "Models and money", Category.Code => "Code and shipping", Category.School => "School",
+        Category.Original => "BlockDeck originals", Category.Ai => "AI agents", Category.Models => "Models and money", Category.Code => "Code and shipping", Category.School => "School",
         Category.ThisPc => "This PC", Category.Everyday => "Everyday", _ => "Your other computer",
     };
 
     public static readonly WidgetSpec[] All =
     [
+        new("textClock", "Big day", "The day in huge block letters, with the date and the time", Category.Original, true) { Bare = true, Full = new(12, 3) },
+        new("textStats", "PC stats", "Your PC's numbers as lines of text, like a game's debug screen", Category.Original, true) { Bare = true, Full = new(7, 5) },
+        new("textCalendar", "Block calendar", "The month on a stone panel, a square for every day", Category.Original, true) { Bare = true, Full = new(8, 8) },
         new("aiMonitor", "AI activity", "Claude Code and Codex sessions that are working or waiting for you", Category.Ai, true),
         new("tasks", "Tasks", "Downloads in progress and Claude Code or Codex sessions", Category.Ai, true),
         new("vitals", "System vitals", "CPU, memory and disk", Category.ThisPc, false),
@@ -104,9 +107,6 @@ public static class WidgetCatalog
         new("connection", "Connection Check", "Whether your internet is really OK", Category.ThisPc, false),
         new("diskRescue", "Disk Space Rescue", "Free space, and big folders you can rebuild", Category.ThisPc, true),
         new("blockDeck", "BlockDeck", "The look that's on, with next, rain and Hide all", Category.Everyday, true) { Fluid = true },
-        new("textClock", "Text clock", "The day, date and time in big letters straight on your wallpaper", Category.Everyday, true) { Bare = true, Giant = true },
-        new("textCalendar", "Text calendar", "The month in big letters straight on your wallpaper", Category.Everyday, true) { Bare = true },
-        new("textStats", "Text stats", "CPU, memory, graphics, disk and network as plain lines of text", Category.ThisPc, true) { Bare = true },
         new("schoolWork", "Schoolwork", "What's due, what's missing and your grades, from Home Access Center and Google Classroom", Category.School, true, Need.School),
     ];
 

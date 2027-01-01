@@ -138,8 +138,7 @@ internal sealed class MainWindow : Window
             O.CardOf(O.Stack(O.Title("Look"),
                 O.Pick("Every widget", [(false, "Detailed"), (true, "Simple")], s.SimpleLook, m.SetSimpleLook, "Simple shows one big number or shape per widget. Click a widget for the rest."),
                 O.Pick("Lettering of the simple look", SimpleFont.All.Select(f => (f.Id, f.Title)), s.SimpleFont, m.SetSimpleFont),
-                O.Setting("Original text look", "The day in huge letters, your PC's numbers and the month as plain text, straight on the wallpaper. Right-click any of them for its lettering, color and size.",
-                    O.Button(s.TextLook ? "Turn off" : "Turn on", () => m.SetTextLook(!s.TextLook))))),
+                O.Setting("BlockDeck originals", "The big day, the PC stats and the block calendar BlockDeck started with, where they were. Right-click any of them for its lettering, color and size.", OriginalButtons(m)))),
             O.CardOf(O.Stack(O.Title("Glass"),
                 O.Setting("Darkness", "Lighter glass shows more of your wallpaper. Darker glass is easier to read on busy wallpapers.", dark))),
             O.CardOf(O.Stack(O.Title("Size"),
@@ -151,6 +150,10 @@ internal sealed class MainWindow : Window
                 O.Toggle("Lock positions", s.Locked, on => { s.Locked = on; s.Save(); }),
                 O.Setting("Start over", "Puts every widget back along the right side of your main screen.", O.Button("Reset layout", m.ResetLayout)))));
     }
+
+    public static UIElement OriginalButtons(WidgetManager m) => m.Settings.TextLook
+        ? W.Line(6, O.Button("Put back in place", () => m.SetTextLook(true)), O.Button("Turn all off", () => m.SetTextLook(false)))
+        : O.Button("Turn all on", () => m.SetTextLook(true));
 
     public static UIElement CleanUp(WidgetManager m) => W.Line(6, O.Button("Clean Up", () => m.Arrange(Arrangement.Nearest)), O.Button("Center", () => m.Arrange(Arrangement.Centered)),
         O.Button("Left", () => m.Arrange(Arrangement.Left)), O.Button("Right", () => m.Arrange(Arrangement.Right)), m.CanUndo ? O.Button("Undo", m.Undo) : null);
@@ -256,8 +259,11 @@ internal sealed class WidgetsPage : StackPanel
         var n = FeatureRegistry.InOrder.Count(f => _m.IsOn(f.Kind));
         _count.Text = _m.ArrangeNote ?? (n == 0 ? "None on your desktop" : $"{n} on your desktop");
         _tools.Content = W.Line(6, O.Choice([(false, "Detailed"), (true, "Simple")], _m.Settings.SimpleLook, _m.SetSimpleLook, "Look"), O.Button("Clean Up", () => _m.Arrange(Arrangement.Nearest)), _m.CanUndo ? O.Button("Undo", _m.Undo) : null);
+        _originals.Content = MainWindow.OriginalButtons(_m);
         foreach (var c in _cards.Values) c.Update();
     }
+
+    private readonly ContentControl _originals = new() { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
 
     private bool Matches(Feature f)
     {
@@ -279,6 +285,7 @@ internal sealed class WidgetsPage : StackPanel
             b.Margin = new Thickness(0, 0, 6, 6);
             _filters.Children.Add(b);
         }
+        (_originals.Parent as Panel)?.Children.Remove(_originals);
         _list.Children.Clear();
         var any = false;
         foreach (var group in FeatureRegistry.InOrder.Where(Matches).GroupBy(f => f.Spec.Category).OrderBy(g => g.Key))
@@ -286,7 +293,8 @@ internal sealed class WidgetsPage : StackPanel
             any = true;
             var title = Ui.Text(WidgetCatalog.TitleOf(group.Key), 15, null, FontWeights.SemiBold);
             title.Margin = new Thickness(0, _list.Children.Count > 0 ? 14 : 0, 0, 10);
-            _list.Children.Add(title);
+            if (group.Key == Category.Original) _list.Children.Add(new Border { Margin = new Thickness(0, 0, 0, 12), Child = W.Split(W.Stack(3, title, O.Note("What BlockDeck started with, straight on your wallpaper.")), _originals) });
+            else _list.Children.Add(title);
             var wrap = new CardGrid();
             foreach (var f in group)
             {
@@ -351,6 +359,7 @@ internal sealed class WidgetsPage : StackPanel
             Background = O.Card;
             BorderThickness = new Thickness(1);
             CornerRadius = new CornerRadius(14);
+            if (f.Spec.Full != null) _preview.Height = 190;
             _switch = O.Switch(m.IsOn(f.Kind), on => m.SetOn(f.Kind, on), f.Spec.Title);
             var name = W.Line(8, Icons.Make(Icons.Of(f.Kind), 13, Ui.Secondary), Ui.Text(f.Spec.Title, 13, null, FontWeights.SemiBold));
             var head = W.Split(name, f.Options != null ? W.IconButton("gear", $"{f.Spec.Title} options", () => OptionsWindow.Show(f), 13) : null, _switch);
@@ -389,9 +398,12 @@ internal sealed class WidgetsPage : StackPanel
             if (_shown == now || !IsLoaded) return;
             _shown = now;
             // Off, it shows made-up data: the real thing would need its accounts and tools.
-            var glass = new GlassPanel((now.Item2 ? 1 : _f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, now.Item2, _m.Settings.Shade, bare: _f.Spec.Edgeless && !now.Item2, clear: _f.Spec.Bare);
+            var whole = _f.Spec.Full is { } full ? new Size(full.X, full.Y) : new Size((now.Item2 ? 1 : _f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit);
+            // An original is shown whole, however big it is.
+            var small = _f.Spec.Full == null ? Scale : Math.Min(228 / (whole.Width + GlassPanel.Edge * 2), (_preview.Height - 4) / (whole.Height + GlassPanel.Edge * 2));
+            var glass = new GlassPanel(whole.Width, whole.Height, now.Item2, _m.Settings.Shade, bare: _f.Spec.Edgeless && !now.Item2, clear: _f.Spec.Bare);
             glass.Show(now.Item2 ? _f.Simple(!now.Item1) : _f.Detailed(!now.Item1));
-            glass.LayoutTransform = new ScaleTransform(Scale, Scale);
+            glass.LayoutTransform = new ScaleTransform(small, small);
             glass.IsHitTestVisible = false;
             glass.HorizontalAlignment = HorizontalAlignment.Center;
             glass.VerticalAlignment = VerticalAlignment.Center;

@@ -132,13 +132,13 @@ internal sealed class WidgetManager : IDisposable
         Changed?.Invoke();
     }
 
-    public void SetOn(string kind, bool on)
+    public void SetOn(string kind, bool on, bool trusted = false)
     {
         if (FeatureRegistry.Find(kind) == null) return;
         Settings.Enabled.Remove(kind);
         if (on) Settings.Enabled.Add(kind);
         ArrangeNote = null;
-        if (on) { _undo = null; Show(kind); } else Hide(kind);
+        if (on) { _undo = null; Show(kind, trusted: trusted); } else Hide(kind);
         Settings.Save();        // after Show, which picks a new widget's place
         AppHost.Notify(AppHost.AnyVisible);
         UpdateVisibility();
@@ -146,39 +146,56 @@ internal sealed class WidgetManager : IDisposable
     }
 
     /// <summary>
-    /// BlockDeck's first look: the day in huge letters across the top of the main screen, the numbers in the corner and the month
-    /// at the bottom of the other one. All on, or all off. The first time each goes to the free spot closest to where it was back then.
+    /// The originals as they were: as big, and to the pixel where the first BlockDeck put them. The day across the top of the
+    /// main screen, the numbers in the corner of the other one and the month at its bottom. Widgets in the way move to the
+    /// closest free spot.
     /// </summary>
     public void SetTextLook(bool on)
     {
-        foreach (var kind in AppSettings.TextKinds.Where(k => IsOn(k) != on))
+        if (!on) { foreach (var kind in AppSettings.TextKinds.Where(IsOn)) SetOn(kind, false); return; }
+        ClosePeek();
+        foreach (var kind in AppSettings.TextKinds.Where(IsOn)) SetOn(kind, false);
+        var screens = Screens();
+        var scale = SystemParameters.VirtualScreenWidth > 0 ? Forms.SystemInformation.VirtualScreen.Width / SystemParameters.VirtualScreenWidth : 1;
+        var places = OriginalPlaces.Of(screens, Forms.Screen.PrimaryScreen is { } p ? p.Bounds.Height / scale : screens[0].Height);
+        var frames = places.Values.Select(f => f.Frame).ToList();
+        var grids = screens.Select(s => new DesktopGrid(s)).ToList();
+        var pushed = _windows.Values.Where(o => frames.Any(f => f.Meets(o.Frame))).OrderByDescending(o => o.Span.Area).ToList();
+        var placed = _windows.Values.Except(pushed).Select(o => o.Frame).Concat(frames).ToList();
+        var moves = new List<(GlassWindow, Point)>();
+        foreach (var o in pushed)
         {
-            if (on && !Settings.Positions.ContainsKey(PlaceKey(kind)))
+            var at = ScreenOf(o.Frame, screens);
+            foreach (var i in Enumerable.Range(0, grids.Count).OrderBy(i => i == at ? 0 : 1))
             {
-                var screens = Screens();
-                var screen = kind == "textClock" ? screens[0] : screens.Skip(1).OrderByDescending(s => s.Height).FirstOrDefault(screens[0]);
-                var grid = new DesktopGrid(screen);
-                var taken = grid.TakenBy(_windows.Values.Select(w => w.Frame));
-                // As big as it was, or the biggest there's room for.
-                foreach (var span in WidgetSizes.For(WidgetCatalog.Find(kind)!).Reverse().Select(s => s.Span).Where(s => s.Area > 4))
-                {
-                    var old = new Box(kind == "textStats" ? screen.X : screen.X + (screen.Width - span.X) / 2, kind == "textCalendar" ? screen.Bottom - span.Y : screen.Y, span.X, span.Y);
-                    if (!grid.Holds(span) || grid.Nearest(old, span, taken) is not { } cell) continue;
-                    var spot = grid.Frame(cell, span);
-                    Keep(kind, span);
-                    Settings.Positions[PlaceKey(kind)] = [spot.X, spot.Y];
-                    break;
-                }
+                if (grids[i].Nearest(o.Frame, o.Span, grids[i].TakenBy(placed)) is not { } cell) continue;
+                var spot = grids[i].Frame(cell, o.Span);
+                placed.Add(spot);
+                moves.Add((o, new Point(spot.X, spot.Y)));
+                break;
             }
-            SetOn(kind, on);
         }
+        Glide(moves, 0);
+        foreach (var (kind, (frame, span)) in places)
+        {
+            Keep(kind, span);
+            Settings.Positions[PlaceKey(kind)] = [frame.X, frame.Y];
+            SetOn(kind, true, trusted: true);
+        }
+        foreach (var kind in AppSettings.TextKinds.Where(k => !IsOn(k))) SetOn(kind, true);
+        if (moves.Count == pushed.Count) return;
+        ArrangeNote = "Your screens are full, so an original is on top of another widget. Turn one off or make it smaller.";
+        Changed?.Invoke();
     }
 
     private string PlaceKey(string kind) => Settings.IsSimple(kind) ? "simple." + kind : kind;
 
     /// <summary>Where a widget was put, if that's on a monitor that's here now.</summary>
     private Box? Saved(string kind) =>
-        Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && new Box(p[0], p[1], SpanOf(kind).X, SpanOf(kind).Y) is var f && OnScreen(f) ? f : null;
+        Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && new Box(p[0], p[1], SpanOf(kind).X, SpanOf(kind).Y) is var f && OnScreen(f) && !Sticks(kind, f) ? f : null;
+
+    /// <summary>An original that was small when its place was saved can be mostly off the screen at its full size.</summary>
+    private static bool Sticks(string kind, Box f) => WidgetCatalog.Find(kind) is { Full: not null } && Screens().Sum(s => s.Overlap(f)) < f.Width * f.Height * 0.75;
 
     /// <summary>`trusted` is for widgets that were all there together, so an overlap is one the person made.</summary>
     private void Show(string kind, Point? near = null, bool trusted = false)
@@ -266,7 +283,16 @@ internal sealed class WidgetManager : IDisposable
     // ---- Size
 
     /// <summary>A widget's size in the look it has now.</summary>
-    public Span SpanOf(string kind) => WidgetSizes.Read(WidgetCatalog.Find(kind)!, Settings.IsSimple(kind), Settings.Sizes.GetValueOrDefault(PlaceKey(kind)));
+    public Span SpanOf(string kind) => Held(WidgetCatalog.Find(kind)!, WidgetSizes.Read(WidgetCatalog.Find(kind)!, Settings.IsSimple(kind), Settings.Sizes.GetValueOrDefault(PlaceKey(kind))));
+
+    /// <summary>An original at full size is bigger than some screens: then the biggest size that one of them holds.</summary>
+    private static Span Held(WidgetSpec spec, Span span)
+    {
+        if (spec.Full == null) return span;
+        var grids = Screens().Select(s => new DesktopGrid(s)).ToList();
+        var sizes = WidgetSizes.For(spec).Select(s => s.Span).ToList();
+        return grids.Any(g => g.Holds(span)) ? span : sizes.LastOrDefault(s => s.Area < span.Area && grids.Any(g => g.Holds(s)), sizes[0]);
+    }
 
     private void Keep(string kind, Span span)
     {
@@ -347,7 +373,7 @@ internal sealed class WidgetManager : IDisposable
     {
         ClosePeek();
         ArrangeNote = null;
-        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Feature.Spec, p.Value.Span, up) ?? p.Value.Span : WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple));
+        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Feature.Spec, p.Value.Span, up) ?? p.Value.Span : Held(p.Value.Feature.Spec, WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple)));
         var held = 0;
         Dictionary<string, (int, Box Frame)> targets;
         while (true)
@@ -364,7 +390,7 @@ internal sealed class WidgetManager : IDisposable
         if (held > 0) ArrangeNote = $"{(held == 1 ? "1 widget" : $"{held} widgets")} stayed the same size, because your screens are full.";
         _undo = null;
         foreach (var (kind, w) in _windows) { w.SetSpan(spans[kind]); Keep(kind, spans[kind]); }
-        if (bigger == null) foreach (var k in Settings.Sizes.Keys.Where(k => k.StartsWith("simple.", StringComparison.Ordinal) == Settings.SimpleLook).ToList()) Settings.Sizes.Remove(k);
+        if (bigger == null) foreach (var k in Settings.Sizes.Keys.Where(k => k.StartsWith("simple.", StringComparison.Ordinal) == Settings.SimpleLook && !_windows.Keys.Any(w => PlaceKey(w) == k)).ToList()) Settings.Sizes.Remove(k);
         Glide(targets.Select(t => (_windows[t.Key], new Point(t.Value.Frame.X, t.Value.Frame.Y))).ToList(), 0.35);
         Changed?.Invoke();
     }

@@ -24,6 +24,7 @@
   <ItemGroup>
     <!-- The pixel lettering of the text widgets, drawn for BlockDeck. -->
     <Resource Include="Features\Text\BlockDeckPixel.ttf" />
+    <Resource Include="Features\Text\calendar.png" />
     <ProjectReference Include="..\GlassLink.Core\GlassLink.Core.csproj" />
     <ProjectReference Include="..\GlassWidgets.Core\GlassWidgets.Core.csproj" />
     <!-- Sign-in pages for AI limits and Schoolwork, shown by the Edge engine that comes with Windows. -->
