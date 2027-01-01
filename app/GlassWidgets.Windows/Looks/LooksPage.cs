@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GlassWidgets.Windows.Looks;
@@ -22,14 +23,26 @@ internal sealed class LooksPage : StackPanel
     private readonly WidgetsPage.CardGrid _grid = new();
     private string _tab = "All", _shown = "";
     private bool _busy;
+    private CheckBox? _rain;
+    private readonly UIElement _page;
 
     public LooksPage()
     {
-        Children.Add(MainWindow.Framed("Looks", "Click one to switch. Moving looks pause while windows cover your screens or a full-screen game runs.", _notice, _tools, _tabs, _status, _grid));
+        _page = MainWindow.Framed("Looks", "Click one to switch. Moving looks pause while windows cover your screens or a full-screen game runs.", _notice, _tools, _tabs, _status, _grid);
+        Children.Add(_page);
         Fill();
         // Another copy, the dock or a shortcut can switch looks too.
         Loaded += (_, _) => { if (Window.GetWindow(this) is { } w) w.Activated += Again; };
         Unloaded += (_, _) => { foreach (var w in Application.Current.Windows.OfType<MainWindow>()) w.Activated -= Again; };
+    }
+
+    /// <summary>Unsplash takes this page's place until the way back is clicked.</summary>
+    private void Unsplash()
+    {
+        if (_busy) return;
+        Children.Clear();
+        Children.Add(new UnsplashPage(() => { Children.Clear(); Children.Add(_page); Fill(); }));
+        BringIntoView();
     }
 
     private void Again(object? sender, EventArgs e) { if (!_busy && State() != _shown) Fill(); }
@@ -78,21 +91,28 @@ internal sealed class LooksPage : StackPanel
         _notice.Visibility = wrong == null ? Visibility.Collapsed : Visibility.Visible;
         _tools.Visibility = _tabs.Visibility = _status.Visibility = all.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _grid.Children.Clear();
+        _drops.Clear();
         if (all.Count == 0) { _shown = State(); return; }
         // Their own wallpaper from before BlockDeck, and that it's kept: nobody should fear the first click.
         var old = all.FirstOrDefault(t => t.mode == "restore");
         _status.Text = now == null ? old == null ? $"No look chosen yet. Your own wallpaper is saved as “{Core.OwnName}” before the first switch, so you can always go back." : "No look chosen yet" : $"{now.name} is on";
 
-        var rain = O.Switch(now?.rain == true, on => Do(on ? "Starting the rain…" : "Stopping the rain…", () => Core.SetRain(on)), "Rain on glass");
+        // Unsplash asks for the credit wherever a photo of theirs is shown.
+        if (now is { Unsplash: true } && now.Photo("artist") is { } artist) { _status.Inlines.Add(". "); foreach (var i in UnsplashPage.Credit(artist, now.Photo("artistPage"), now.Photo("page")).Inlines.ToList()) _status.Inlines.Add(i); }
+
+        var rain = _rain = O.Switch(now?.rain == true, on => { if (now != null) Rain(now, on); }, "Rain on glass");
         rain.IsEnabled = mine;
+        var wet = all.Where(t => t.mode != "restore").ToList();
+        var every = O.Button("Rain on all", () => Do("Letting it rain on every look…", () => Core.SetRainOnAll(true)), enabled: wet.Any(t => !t.rain));
+        var nowhere = O.Button("Rain off on all", () => Do("Stopping the rain on every look…", () => Core.SetRainOnAll(false)), enabled: wet.Any(t => t.rain));
         var dock = O.Choice([("clean", "Clean"), ("blockdeck", "Blocks"), ("none", "None")], now?.widgets is "clean" or "blockdeck" ? now.widgets : "none", k => Do("Changing the dock…", () => Core.SetWidgets(k)), "Dock");
         dock.IsEnabled = mine;
         var skins = Core.Skins;
         var back = old != null && old != now ? O.Button("Back to my old setup", () => Do("Bringing your own wallpaper back…", () => Core.Apply(old))) : null;
         _tools.Content = O.CardOf(W.Stack(12,
-            W.Split(W.Line(26, W.Line(10, Ui.Text("Rain on glass", 13), rain), skins ? W.Line(10, Ui.Text("Dock", 13), dock) : null),
+            W.Split(Row(W.Line(10, Ui.Text("Rain on glass", 13), rain), new Border { Width = 2 }, every, nowhere, skins ? new Border { Width = 8 } : null, skins ? W.Line(10, Ui.Text("Dock", 13), dock) : null),
                 O.Button("Previous", () => Do("Switching…", () => Core.Step(-1))), O.Button("Next", () => Do("Switching…", () => Core.Step(1)))),
-            W.Line(6, O.Button("Add a picture or video…", Add), skins ? O.Button("Fix the dock's place", () => Do("Moving the dock…", Core.Snap)) : null, O.Button("Open the looks folder", () => OpenIn.Folder(Path.Combine(Core.Root, "themes"))), back)));
+            Row(O.Button("Find a photo on Unsplash…", Unsplash), O.Button("Add a picture or video…", Add), skins ? O.Button("Fix the dock's place", () => Do("Moving the dock…", Core.Snap)) : null, O.Button("Open the looks folder", () => OpenIn.Folder(Path.Combine(Core.Root, "themes"))), back)));
         if (!Core.Writable) _tools.IsEnabled = _grid.IsEnabled = false;
 
         var tabs = new List<string> { "All" };
@@ -112,16 +132,108 @@ internal sealed class LooksPage : StackPanel
         foreach (var t in all.Where(t => _tab == Still ? t.still : !t.still && (_tab == "All" || t.category == _tab))) _grid.Children.Add(Card(t, t.id == now?.id));
     }
 
-    private Button Card(Theme t, bool on)
+    /// <summary>Beside each other, and on the next line when there's no room.</summary>
+    private static WrapPanel Row(params UIElement?[] children)
+    {
+        var w = new WrapPanel { Margin = new Thickness(0, 0, 0, -6), VerticalAlignment = VerticalAlignment.Center };
+        foreach (var c in children.OfType<FrameworkElement>()) { c.Margin = new Thickness(0, 0, 6, 6); w.Children.Add(c); }
+        return w;
+    }
+
+    // ---- Rain
+
+    private readonly Dictionary<string, bool> _wishes = [];
+    private readonly Dictionary<string, RainDrop> _drops = [];
+    private bool _raining;
+
+    /// <summary>One look at a time, in the background. The page isn't made again for it, so the keyboard stays where it was and the next drop can be clicked right away.</summary>
+    private void Rain(Theme t, bool on)
+    {
+        _wishes[t.id] = on;
+        Lit(t.id, on);
+        if (!_raining) NextRain();
+    }
+
+    private void NextRain()
+    {
+        _raining = _wishes.Count > 0;
+        if (!_raining) { if (!_busy) _shown = State(); return; }
+        var (id, on) = _wishes.First();
+        Run(() => Core.SetRain(id, on), problem =>
+        {
+            // Unless it was clicked again in the meantime.
+            if (_wishes.TryGetValue(id, out var want) && want == on || problem != null) _wishes.Remove(id);
+            if (problem != null) { Lit(id, !on); (_status.Text, _status.Visibility) = ("Couldn't do that: " + problem, Visibility.Visible); }
+            NextRain();
+        });
+    }
+
+    /// <summary>The drop on the card, and the switch on top when it's the look that's on.</summary>
+    private void Lit(string id, bool on)
+    {
+        if (_drops.TryGetValue(id, out var d)) d.IsChecked = on;
+        if (_rain != null && id == Core.Current()) _rain.IsChecked = on;
+    }
+
+    /// <summary>A round button with a drop, lit while it rains. Tells only when the person flips it, like O.Switch.</summary>
+    internal sealed class RainDrop : ToggleButton
+    {
+        private static readonly ControlTemplate Round = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+            <ControlTemplate TargetType="ToggleButton" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Grid Background="Transparent">
+                <Ellipse x:Name="disc" Margin="2" Fill="#B3101318" Stroke="#40FFFFFF" StrokeThickness="1"/>
+                <Path x:Name="drop" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="#E6FFFFFF" StrokeThickness="1.3" StrokeLineJoin="Round" Data="M8,1.8 C8,1.8 3.4,7 3.4,10 A4.6,4.6 0 0 0 12.6,10 C12.6,7 8,1.8 8,1.8 Z"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="disc" Property="Fill" Value="#E62A2F38"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="disc" Property="Fill" Value="#F2FFFFFF"/><Setter TargetName="drop" Property="Fill" Value="#2F86E8"/><Setter TargetName="drop" Property="Stroke" Value="#2F86E8"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.7"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+            """);
+        private readonly Action<bool> _set;
+
+        public RainDrop(string look, bool on, Action<bool> set)
+        {
+            _set = set;
+            (Template, IsChecked, Width, Height, Cursor, FocusVisualStyle) = (Round, on, 32, 32, System.Windows.Input.Cursors.Hand, (Style)O.Theme["Focus"]);
+            AutomationProperties.SetName(this, $"Rain on {look}");
+            Tip();
+            Checked += (_, _) => Tip();
+            Unchecked += (_, _) => Tip();
+        }
+        private void Tip() => ToolTip = IsChecked == true ? "Rain is on. Click to stop it" : "Let it rain on this look";
+        protected override void OnToggle() { base.OnToggle(); _set(IsChecked == true); }
+    }
+
+    /// <summary>The look, and beside it rather than in it, its drop: two buttons of their own, for the mouse, the keyboard and a screen reader.</summary>
+    private Grid Card(Theme t, bool on)
+    {
+        var g = new Grid();
+        // The frame is as tall as the row; the picture stays at its top.
+        g.Children.Add(new Border { Child = Switcher(t, on), Background = O.Card, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1.5), BorderBrush = on ? Ui.White(0.85) : Ui.White(0.07) });
+        if (t.mode == "restore") return g;
+        var drop = new RainDrop(t.name, _wishes.GetValueOrDefault(t.id, t.rain), rain => Rain(t, rain)) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 7, 0) };
+        _drops[t.id] = drop;
+        g.Children.Add(drop);
+        return g;
+    }
+
+    private Button Switcher(Theme t, bool on)
     {
         var picture = new Border { Height = 154, CornerRadius = new CornerRadius(12, 12, 0, 0), Background = Ui.White(0.06) };
         Picture(picture, t);
-        var tags = W.Line(5, t.rain ? Mark("Rain", false) : null, on ? Mark("On now", true) : null);
-        (tags.HorizontalAlignment, tags.VerticalAlignment, tags.Margin) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(9));
-        picture.Child = tags;
-        var name = Ui.Text(t.name, 13, null, on ? FontWeights.SemiBold : null);
-        var b = W.Flat(new Border { Child = W.Stack(0, picture, new Border { Child = name, Padding = new Thickness(13, 10, 13, 12) }), Background = O.Card, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1.5), BorderBrush = on ? Ui.White(0.85) : Ui.White(0.07) }, () => Do($"Switching to {t.name}…", () => Core.Apply(t)), t.name);
-        (b.HorizontalContentAlignment, b.ToolTip, b.Padding) = (HorizontalAlignment.Stretch, on ? "This look is on" : $"Switch to {t.name}", new Thickness(0));
+        if (on)
+        {
+            var mark = Mark("On now", true);
+            (mark.HorizontalAlignment, mark.VerticalAlignment, mark.Margin) = (HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(10, 11, 0, 0));
+            picture.Child = mark;
+        }
+        var name = W.Stack(1, Ui.Text(t.name, 13, null, on ? FontWeights.SemiBold : null), t.Unsplash ? Ui.Text($"Photo by {t.Photo("artist")} on Unsplash", 11, Ui.White(0.55)) : null);
+        var b = W.Flat(W.Stack(0, picture, new Border { Child = name, Padding = new Thickness(13, 10, 13, 12) }), () => Do($"Switching to {t.name}…", () => Core.Apply(t)), t.name);
+        (b.VerticalAlignment, b.HorizontalContentAlignment, b.ToolTip, b.Padding) = (VerticalAlignment.Top, HorizontalAlignment.Stretch, on ? "This look is on" : $"Switch to {t.name}", new Thickness(0));
+        b.FocusVisualStyle = (Style)O.Theme["Focus"];
+        if (on) AutomationProperties.SetItemStatus(b, "On now");
         return b;
     }
 

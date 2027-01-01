@@ -44,7 +44,7 @@ swapped in whole, so you never read half a file.
 | `looks[].still` | A plain picture that Next, Previous and Random skip. |
 | `looks[].moving` | It is a moving scene or a video. |
 | `looks[].canRain` | False for "My old setup", which never has rain. |
-| `looks[].rain` | Rain is switched on for this look. |
+| `looks[].rain` | Rain is switched on for this look. Each look has its own switch, so this can change while another look is on. |
 | `looks[].thumb` | A small picture, or `""`. |
 
 Rules for readers:
@@ -83,7 +83,19 @@ Good to know:
 
 - Changing the look can take a few seconds. Wait for the end before you send the next command.
 - BlockDeck is a windowed program, so a command prompt doesn't wait for it by itself. The examples below do.
+- `--rain` is for the look that is on. People switch rain for the others with the drop on each picture in BlockDeck.
 - The first look ever put on saves the person's own wallpaper first, as "My old setup".
+
+## Looks made from Unsplash photos
+
+A photo picked on BlockDeck's Unsplash page is a look like any other, in `themes\<id>` beside `BlockDeck.exe`. Its `theme.json`
+also has:
+
+| Field | Meaning |
+| --- | --- |
+| `photo` | `source` is `"unsplash"`; then `id`, `title`, `artist`, `artistPage`, `license`, `page`, `w` and `h`. If you show the picture, name the artist and Unsplash and link to them |
+| `effect` | The moving effect that was chosen: `auto`, `none`, `leaves`, `water`, `snow`, `fog`, `stars`, `embers` or `traffic` |
+| `daily` | `true` for the photo of the day, which is removed when the next one comes |
 
 ## Examples
 

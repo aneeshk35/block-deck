@@ -202,7 +202,7 @@ internal sealed class App : System.Windows.Application
         }
         Look();
         _looks = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _looks.Tick += (_, _) => Look();
+        _looks.Tick += (_, _) => { Look(); Photos.Daily(); };
         _looks.Start();
     }
 

@@ -48,6 +48,11 @@ class Theme {
     public string Image { get { object o; return raw.TryGetValue("image", out o) && o is string s && s != "" ? Path.Combine(dir, s) : null; } }
     // a look with its own moving scene or video, as opposed to a plain picture
     public bool Live { get { object o; return File.Exists(Path.Combine(dir, "look.hlsl")) || File.Exists(Path.Combine(dir, raw.TryGetValue("video", out o) && o is string s && s != "" ? s : "video.mp4")); } }
+    /// <summary>What's known about the photo a look was made from: "artist", "title", "page", "source" and so on. Null when there's nothing.</summary>
+    public string Photo(string what) { object o; return raw.TryGetValue("photo", out o) && o is Dictionary<string, object> d && d.TryGetValue(what, out o) && o is string s && s != "" ? s : null; }
+    public bool Unsplash { get { return Photo("source") == "unsplash"; } }
+    /// <summary>Came as the photo of the day, and goes when the next one comes.</summary>
+    public bool Daily { get { object o; return Unsplash && raw.TryGetValue("daily", out o) && o is true; } }
 }
 
 static class Core {
@@ -188,8 +193,19 @@ static class Core {
             using (var g = Graphics.FromImage(b)) { Fit(g, s, u, u, out k); if (t.mode == "each") foreach (var m in mons) { g.SetClip(new Rectangle(m.r.X - u.X, m.r.Y - u.Y, m.r.Width, m.r.Height)); Fit(g, s, m.r, u, out k); } }
             if (k < .95) Sharpen(b); b.Save(Path.Combine(Cache, "scene.png"), ImageFormat.Png); }
     }
-    /// <summary>null = the other way round.</summary>
-    public static void SetRain(bool? want) { Locked(() => { var t = Cur(); if (t.mode == "restore") throw new Exception("rain needs one of BlockDeck's looks"); var on = want ?? !t.rain; Save(t, "rain", on); t.rain = on; StopLive(); if (on && !t.Live) SceneImage(t); StartLive(t); Status.Write(); }); }
+    /// <summary>Rain on the look that's on. null = the other way round.</summary>
+    public static void SetRain(bool? want) { Locked(() => { var t = Cur(); CanRain(t); RainNow(new List<Theme> { t }, want ?? !t.rain); }); }
+    /// <summary>Rain on one look, whichever is on. If it's that one, the rain starts or stops right away.</summary>
+    public static void SetRain(string id, bool on) { Locked(() => { var t = Themes().FirstOrDefault(x => x.id == id); if (t == null) throw new Exception("that look isn't there any more"); CanRain(t); RainNow(new List<Theme> { t }, on); }); }
+    /// <summary>Rain on every look, or on none.</summary>
+    public static void SetRainOnAll(bool on) { Locked(() => RainNow(Themes().Where(t => t.mode != "restore" && t.rain != on).ToList(), on)); }
+    static void CanRain(Theme t) { if (t.mode == "restore") throw new Exception("rain needs one of BlockDeck's looks"); }
+    static void RainNow(List<Theme> l, bool on) {
+        Exception bad = null; var now = Current();
+        try { foreach (var t in l) try { Save(t, "rain", on); t.rain = on; if (t.id != now) continue; StopLive(); if (on && !t.Live) SceneImage(t); StartLive(t); } catch (Exception e) { bad = bad ?? e; } } // one that can't be saved doesn't keep the others from it
+        finally { Status.Write(); }
+        if (bad != null) throw new Exception(bad.Message, bad);
+    }
     public static void Resume() { var t = Themes().FirstOrDefault(x => x.id == Current()); if (t != null && t.mode != "restore") StartLive(t); }
     /// <summary>Starts the moving picture again if it stopped by itself and `may` agrees. Never in the middle of a switch, which stops it on purpose. True while all is well.</summary>
     public static bool Watch(Func<string, bool> may) {
@@ -317,13 +333,23 @@ static class Core {
     public static void Step(int d) { Locked(() => ApplyNow(Beside(Round(Themes()), Current(), d))); }
     public static void Shuffle() { Locked(() => ApplyNow(Any(Round(Themes()), Current(), Random.Shared))); }
 
-    public static Theme Add(string file, string name, string mode, bool rain) {
+    /// <param name="more">What else to keep in theme.json.</param>
+    public static Theme Add(string file, string name, string mode, bool rain, Dictionary<string, object> more = null) {
         var dir = NewDir(name); try {
             var img = Pictures.Bring(file, dir); string acc; using (var b = new Bitmap(Path.Combine(dir, img))) acc = Accent(b);
-            Put(Path.Combine(dir, "theme.json"), new Dictionary<string, object> { { "name", Plain(name) }, { "image", img }, { "mode", mode }, { "accent", acc }, { "widgets", "clean" }, { "category", "Mine" }, { "rain", rain }, { "order", 50 } });
+            var d = new Dictionary<string, object> { { "name", Plain(name) }, { "image", img }, { "mode", mode }, { "accent", acc }, { "widgets", "clean" }, { "category", "Mine" }, { "rain", rain }, { "order", 50 } };
+            if (more != null) foreach (var x in more) d[x.Key] = x.Value; Put(Path.Combine(dir, "theme.json"), d);
         } catch (Exception) { try { Directory.Delete(dir, true); } catch (Exception) { } throw; } // only the folder made a moment ago
         return Themes().First(t => t.dir == dir);
     }
+    /// <summary>The look made from this photo of Unsplash's, if there's one.</summary>
+    public static Theme OfPhoto(string photo) { return Themes().FirstOrDefault(t => t.Unsplash && t.Photo("id") == photo); }
+    /// <summary>The same photo picked again: what was chosen this time counts, and it's theirs to keep.</summary>
+    public static Theme Renew(Theme t, string effect, bool rain) { Locked(() => { t.raw["effect"] = effect; t.raw.Remove("daily"); Save(t, "rain", rain); t.rain = rain; }); return t; }
+    /// <summary>The photo of the day stays when the next one comes.</summary>
+    public static void Keep(string id) { Locked(() => { var t = Themes().FirstOrDefault(x => x.id == id); if (t != null && t.raw.Remove("daily")) Put(Path.Combine(t.dir, "theme.json"), t.raw); }); }
+    /// <summary>Removes photos of earlier days that weren't kept. Never the look that's on.</summary>
+    public static void DropDaily() { Locked(() => { var now = Current(); foreach (var t in Themes().Where(t => t.Daily && t.id != now)) try { Directory.Delete(t.dir, true); } catch (Exception e) { Log.Error("Looks", e); } Status.Write(); }); }
     static string Accent(Bitmap b) { // most colourful common hue, lifted so it reads on any wallpaper
         var w = new double[24]; for (int y = 0; y < 60; y++) for (int x = 0; x < 60; x++) { var c = b.GetPixel(x * (b.Width - 1) / 59, y * (b.Height - 1) / 59); w[(int)(c.GetHue() / 15) % 24] += c.GetSaturation() * c.GetBrightness(); }
         double h = (Array.IndexOf(w, w.Max()) * 15 + 7.5) / 60, xx = 1 - Math.Abs(h % 2 - 1); double[] q = h < 1 ? new[] { 1, xx, 0 } : h < 2 ? new[] { xx, 1, 0 } : h < 3 ? new[] { 0, 1, xx } : h < 4 ? new[] { 0, xx, 1 } : h < 5 ? new[] { xx, 0, 1 } : new[] { 1, 0, xx };

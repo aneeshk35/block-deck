@@ -8,7 +8,8 @@ Living wallpapers, 63 desktop widgets and one button that hides every window. Fo
 
 - **Looks.** 26 wallpapers across all your screens. 16 of them move: fog pours through valleys, a black hole bends the
   stars, traffic flies through a city in the rain. The rest are still photos.
-- **Rain on glass.** One switch puts raindrops on any of them.
+- **Rain on glass.** Every look has its own switch for raindrops.
+- **Photos from Unsplash.** Search free photos in the app and click one to make it a look.
 - **Widgets.** Weather, music, calendar, tasks, batteries and clipboard history, plus a large set for people who write code
   or work with AI. Drag them to the size you want.
 - **Hide all.** Ctrl+Alt+B clears the desk and brings everything back.
@@ -47,13 +48,22 @@ These four move too, and are made from real photos:
 Photos by Jörg Braukmann, Rbrechko, Isiwal (CC BY-SA 4.0) and David Zhang (CC BY-SA 2.0), changed. Every photo, its author
 and its licence are in [CREDITS.md](CREDITS.md).
 
-**Rain.** The "Rain on glass" switch works for whichever look is on, also your own pictures.
+**Rain.** The drop in the corner of each picture turns rain on or off for that look, also your own pictures, without switching
+to it. "Rain on glass" does it for the look that is on, "Rain on all" and "Rain off on all" for every one. Only "My old
+setup" never has rain.
 
 ![Neon Rain with rain on the glass](docs/pictures/rain.jpg)
 
 **Your own.** "Add a picture or video" takes jpg, png, webp, bmp, tiff, mp4, m4v, mov and wmv. Use one at least as large as
 all your screens together for full sharpness. It is copied into BlockDeck's `themes` folder; to remove it, choose "Open the
 looks folder" and delete its folder.
+
+**Photos from Unsplash.** Looks > Find a photo on Unsplash. The first time you need a free Access Key of your own, which you
+make at [unsplash.com/developers](https://unsplash.com/developers); BlockDeck keeps it encrypted on your PC. Then search or
+pick a topic and click a photo. It comes in the size of your whole desktop and becomes a look, with the photographer's name.
+"Surprise me" picks one for you, and "New photo every day" (off at first) brings another each day in the place of yesterday's,
+unless you keep that one. A new key allows 50 requests an hour: each search, page or chosen photo is one, a surprise is two.
+The photos have the [Unsplash License](https://unsplash.com/license).
 
 **Your old wallpaper.** "Back to my old setup" on the Looks page restores what you had.
 
@@ -103,7 +113,9 @@ program that draws a moving look. Yours will differ with the size of your screen
 
 ## Privacy
 
-BlockDeck has no account, no ads and no tracking, and the looks, rain and Hide all work without the internet. Some widgets
+BlockDeck has no account, no ads and no tracking, and the looks, rain and Hide all work without the internet. Only the
+Unsplash page goes online, after you gave it a key: what you search for and which photo you take go to Unsplash, and with "New
+photo every day" it asks for one each day. Some widgets
 go online for what they show, such as the weather or the status of a service, and only while you have them on. What each one
 contacts is listed in the [Glass Widgets privacy page](https://github.com/aneeshk35/glass-widgets/blob/main/docs/PRIVACY-WINDOWS.md).
 BlockDeck's status file holds the names of your looks and where BlockDeck is. It stays on your PC.
@@ -120,7 +132,8 @@ BlockDeck's status file holds the names of your looks and where BlockDeck is. It
 2. General > switch off Start with Windows, then Quit.
 3. Delete the BlockDeck folder.
 
-Left over are `%LOCALAPPDATA%\BlockDeck` (the status file) and `%LOCALAPPDATA%\GlassWidgets` (widget settings, which the
+Left over are `%LOCALAPPDATA%\BlockDeck` (the status file and your choices for
+Unsplash) and `%LOCALAPPDATA%\GlassWidgets` (widget settings, which the
 Glass Widgets app uses too). Delete them if you don't need them.
 
 ## Building it yourself

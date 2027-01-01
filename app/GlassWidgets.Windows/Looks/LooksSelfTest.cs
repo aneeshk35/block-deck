@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Windows.Media.Imaging;
+using GlassWidgets.Features.Photos;
 using GlassWidgets.Windows.Looks;
 
 namespace GlassWidgets.Windows;
@@ -32,7 +33,7 @@ internal sealed class LooksSelfTest : SelfTest
 
     private static bool Throws(Action a) { try { a(); return false; } catch (Exception) { return true; } }
 
-    public override System.Threading.Tasks.Task Run()
+    public override async System.Threading.Tasks.Task Run()
     {
         Files();
         Folders();
@@ -46,7 +47,8 @@ internal sealed class LooksSelfTest : SelfTest
         Turns();
         Owners();
         Whole();
-        return System.Threading.Tasks.Task.CompletedTask;
+        Rain();
+        await FromUnsplash();
     }
 
     private void Files()
@@ -413,6 +415,131 @@ internal sealed class LooksSelfTest : SelfTest
             foreach (var t in made) Directory.Delete(t.dir, true);
             if (Core.Themes().FirstOrDefault(t => t.id == was) is { } back) Core.Apply(back);
         }
+    }
+
+    private static string[] Notes() => File.Exists(AppPaths.File("dry.log")) ? File.ReadAllLines(AppPaths.File("dry.log")) : [];
+
+    /// <summary>Rain on any look, whichever is on.</summary>
+    private void Rain()
+    {
+        if (!Core.Root.StartsWith(AppPaths.Data, StringComparison.OrdinalIgnoreCase)) { Check(false, "only ever in the tests' own folder"); return; }
+        var made = new List<Theme>();
+        var old = Path.Combine(Core.Root, "themes", "my-old-setup");
+        bool On(Theme t) => Core.Themes().First(x => x.id == t.id).rain;
+        List<string> During(Action a) { var n = Notes().Length; a(); return [.. Notes().Skip(n)]; }
+        try
+        {
+            var file = Picture(Path.Combine(Folder("rain"), "a.png"), 300, 200, Color.Teal);
+            foreach (var n in new[] { "Wet one", "Wet two", "Wet three" }) made.Add(Core.Add(file, n, "span", false));
+            if (!Directory.Exists(old)) Look(Path.Combine(Core.Root, "themes"), "my-old-setup", """{"name":"My old setup","image":"wallpaper.jpg","mode":"restore","order":99}""");
+            Core.Apply(made[0]);
+            Equal(During(() => Core.SetRain(made[1].id, true)), [], "another look: nothing on the desktop changes");
+            Check(On(made[1]) && !On(made[0]) && Core.Current() == made[0].id, "only that one, and it isn't switched to");
+            using (var d = JsonDocument.Parse(File.ReadAllText(Status.FilePath)))
+            {
+                Check(!d.RootElement.GetProperty("rain").GetBoolean(), "status.json: not on the current look");
+                Check(d.RootElement.GetProperty("looks").EnumerateArray().First(x => x.GetProperty("id").GetString() == made[1].id).GetProperty("rain").GetBoolean(), "but on the other");
+            }
+            Equal(During(() => Core.SetRain(made[0].id, true)), ["live stop", $"live start {made[0].id} rain"], "the look that's on: right away");
+            Equal(During(() => Core.SetRain(made[0].id, false)), ["live stop"], "and it stops");
+            Equal(During(() => Core.SetRain(null)), ["live stop", $"live start {made[0].id} rain"], "the same as the switch on top");
+            Check(Throws(() => Core.SetRain("my-old-setup", true)), "never on the old setup");
+            Check(Throws(() => Core.SetRain("no such look", true)) && Throws(() => Core.SetRain("..", true)), "nor on one that isn't there");
+
+            Equal(During(() => Core.SetRainOnAll(true)).Count, 0, "on all: it rains here already, so it goes on");
+            Check(Core.Themes().All(t => t.rain == (t.mode != "restore")), "every look but the old setup");
+            Equal(During(() => Core.SetRainOnAll(false)), ["live stop"], "off on all stops it once");
+            Check(Core.Themes().All(t => !t.rain), "on none");
+            Equal(During(() => Core.SetRainOnAll(false)), [], "again changes nothing");
+            // One file that can't be changed.
+            var stuck = Path.Combine(made[1].dir, "theme.json");
+            using (File.Open(stuck, FileMode.Open, FileAccess.Read, FileShare.Read)) Check(Throws(() => Core.SetRainOnAll(true)), "a file that's in use is told about");
+            Check(On(made[0]) && On(made[2]) && !On(made[1]), "and the others are done");
+            Equal(LookFile.Read(File.ReadAllText(stuck))["name"].ToString()!, "Wet two", "the file is still whole");
+            Equal((Commands.Run(["--rain", "off"]), On(made[0])), (0, false), "--rain off");
+            Equal((Commands.Run(["--rain", "toggle"]), On(made[0])), (0, true), "--rain toggle");
+            Equal((Commands.Run(["--rain", "on"]), On(made[0])), (0, true), "--rain on");
+        }
+        finally { foreach (var t in made) Directory.Delete(t.dir, true); if (Directory.Exists(old)) Directory.Delete(old, true); }
+
+        // The drop on a card.
+        Exception? wrong = null;
+        var said = new List<bool>();
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var drop = new LooksPage.RainDrop("Café", false, said.Add);
+                var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(drop);
+                var toggle = (System.Windows.Automation.Provider.IToggleProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle);
+                Equal(peer.GetName(), "Rain on Café", "what a screen reader says");
+                toggle.Toggle();
+                toggle.Toggle();
+                drop.IsChecked = true;
+                Equal(toggle.ToggleState, System.Windows.Automation.ToggleState.On, "lit");
+                Check(drop.Focusable && drop.IsTabStop, "the keyboard gets there");
+            }
+            catch (Exception e) { wrong = e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Check(wrong == null, $"the drop: {wrong}");
+        Equal(said, [true, false], "only what the person does is passed on");
+    }
+
+    /// <summary>A photo from a made-up Unsplash, from the click to the look.</summary>
+    private async System.Threading.Tasks.Task FromUnsplash()
+    {
+        if (!Core.Root.StartsWith(AppPaths.Data, StringComparison.OrdinalIgnoreCase)) { Check(false, "only ever in the tests' own folder"); return; }
+        var themes = Path.Combine(Core.Root, "themes");
+        string[] Folders() => [.. Directory.GetDirectories(themes).Select(d => Path.GetFileName(d)!).Order()];
+        string[] Temps() => Directory.GetFiles(Path.GetTempPath(), "BlockDeck-*.jpg");
+        var (before, temps) = (Folders(), Temps());
+        try
+        {
+            var asked = new List<string>();
+            var api = UnsplashSample.Make(asked: asked, picture: () => UnsplashSample.Sky(900, 600));
+            var photos = (await api.Search("x", 1)).Photos;
+            asked.Clear();
+            Equal(await Photos.Use(api, photos[0], "fog", true), null, "taken");
+            Check(asked.Count == 2 && asked[0].Contains("/photos/p0/download") && asked[1].Contains("fm=jpg"), "Unsplash is told, then asked for the picture");
+            var t = Core.Themes().Single(t => t.Unsplash);
+            Equal((Core.Current(), t.name, t.category, t.rain, t.mode), (t.id, "Low fog between dark pine trees", "Photos", true, "span"), "on, with its choices");
+            Equal((t.Photo("artist"), t.Photo("page"), t.Photo("artistPage"), t.Photo("license")), ("Ada Example", "https://unsplash.com/photos/p0", "https://unsplash.com/@sample", "Unsplash License"), "the credit is kept");
+            Equal(((string)t.raw["effect"], (string)t.raw["credit"]), ("fog", "Photo by Ada Example on Unsplash, https://unsplash.com/photos/p0"), "and the effect");
+            asked.Clear();
+            Equal(await Photos.Use(api, photos[0], "lasers", false), null, "the same one again");
+            t = Core.Themes().Single(t => t.Unsplash);
+            Equal((asked.Count, (string)t.raw["effect"], t.rain), (0, "auto", false), "isn't downloaded twice, and the new choices count");
+
+            // What can go wrong leaves no folder, no file and the old look on.
+            var (had, now) = (Folders(), Core.Current());
+            foreach (var (what, bad) in new[] { ("the limit", UnsplashSample.Make(status: 403)), ("not a picture", UnsplashSample.Make(picture: () => new byte[500])),
+                ("a damaged picture", UnsplashSample.Make(picture: () => { var d = new byte[500]; (d[0], d[1], d[2], d[498], d[499]) = (0xFF, 0xD8, 0xFF, 0xFF, 0xD9); return d; })) })
+            {
+                Check(await Photos.Use(bad, photos[1], "auto", false) is { Length: > 10 }, what + " is told about");
+                Equal(Folders(), had, what + ": no half look");
+                Equal(Core.Current(), now, what + ": the look from before stays");
+            }
+
+            // The photo of the day.
+            new PhotoWishes { Daily = true, Effect = "snow", Rain = true }.Save();
+            Equal(await Photos.NewDaily(UnsplashSample.Make(word: "d", picture: () => UnsplashSample.Sky(900, 600))), null, "today's");
+            var first = Core.Themes().Single(t => t.Daily);
+            Equal((Core.Current(), (string)first.raw["effect"], first.rain), (first.id, "snow", true), "on, with the chosen effect");
+            Check(!PhotoWishes.Load().Due(DateTime.Now), "once a day");
+            Equal(await Photos.NewDaily(UnsplashSample.Make(word: "e", picture: () => UnsplashSample.Sky(900, 600))), null, "tomorrow's");
+            Check(!Directory.Exists(first.dir) && Core.Themes().Single(t => t.Daily).id == Core.Current(), "takes its place");
+            Check(Core.Themes().Any(t => t.id == now), "one that was picked stays");
+            var kept = Core.Current();
+            Core.Keep(kept);
+            Equal(await Photos.NewDaily(UnsplashSample.Make(word: "f", picture: () => UnsplashSample.Sky(900, 600))), null, "the day after");
+            Check(Core.Themes().Any(t => t.id == kept), "and so does one that was kept");
+            Check(await Photos.NewDaily(UnsplashSample.Make(status: 403)) != null && Core.Themes().Any(t => t.Daily), "a day without one: the last stays");
+        }
+        finally { foreach (var d in Folders().Except(before)) Directory.Delete(Path.Combine(themes, d), true); }
+        Equal(Temps().Except(temps).Count(), 0, "no files left behind");
     }
 
     /// <summary>Who has the widgets, this app or Glass Widgets.</summary>
