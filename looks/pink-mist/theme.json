@@ -1,0 +1,16 @@
+{
+ "name": "Pink Mist",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "229,166,141",
+ "rain": false,
+ "order": 89,
+ "photo": {
+  "title": "Pink Mist (Unsplash)",
+  "artist": "志远 杨",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/nQc_EMhuRUA"
+ },
+ "credit": "Photo by 志远 杨 on Unsplash, https://unsplash.com/photos/nQc_EMhuRUA Cropped, sharpened and made to move."
+}

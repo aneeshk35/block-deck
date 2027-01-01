@@ -1,0 +1,16 @@
+{
+ "name": "Shinjuku Rain",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "City",
+ "accent": "94,143,216",
+ "rain": true,
+ "order": 60,
+ "photo": {
+  "title": "Shinjuku Rain (Unsplash)",
+  "artist": "ayumi kubo",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/g8LeTWksLJI"
+ },
+ "credit": "Photo by ayumi kubo on Unsplash, https://unsplash.com/photos/g8LeTWksLJI Cropped, sharpened and made to move."
+}

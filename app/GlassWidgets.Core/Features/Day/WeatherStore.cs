@@ -22,10 +22,13 @@ public sealed class WeatherStore : WidgetStore
         public double Longitude { get; init => field = Math.Round(value, 2, MidpointRounding.AwayFromZero); }
     }
 
-    public sealed record Hour(DateTime Time, double Celsius);
+    public sealed record Hour(DateTime Time, double Celsius, int Code = -1, bool Day = true);
+    /// <summary>One day where the weather is. `Noon` is its middle, `Chance` the chance of rain or snow in percent.</summary>
+    public sealed record Daily(DateTime Noon, double Low, double High, int Code, double? Chance = null, DateTime? Sunrise = null, DateTime? Sunset = null);
     /// <summary>Rain or snow in the 15 minutes that end at `End`.</summary>
     public sealed record Quarter(DateTime End, double Millimeters, int Code);
-    public sealed record Forecast(DateTime Fetched, double Celsius, int Code, bool Day, double? High, double? Low, List<Hour> Hours, List<Quarter> Quarters, int UtcOffset);
+    public sealed record Forecast(DateTime Fetched, double Celsius, int Code, bool Day, double? High, double? Low, List<Hour> Hours, List<Quarter> Quarters, int UtcOffset,
+        double? FeelsLike = null, double? Humidity = null, double? Wind = null, List<Daily>? Days = null);
 
     public enum Unit { Auto, Celsius, Fahrenheit }
     public enum Search { Idle, Searching, None, Failed, Found }
@@ -52,8 +55,12 @@ public sealed class WeatherStore : WidgetStore
         var now = DateTime.UtcNow;
         Where = new Place { Name = "Portland", Region = "Oregon, United States", Latitude = 45.52, Longitude = -122.68 };
         double[] hours = [11, 12, 13.5, 14.2, 14, 13, 11.8, 10.5, 9.6, 9, 8.6, 8.4];
-        Latest = new(now, 11.4, 2, true, 14.2, 6.8, [.. hours.Select((c, i) => new Hour(now.AddHours(i), c))],
-            [.. Enumerable.Range(0, 48).Select(i => new Quarter(now.AddSeconds(i * 900 + 600), i is >= 2 and <= 9 ? 0.4 : 0, 61))], (int)TimeZoneInfo.Local.GetUtcOffset(now).TotalSeconds);
+        int[] skies = [2, 61, 61, 80, 3, 2, 1, 0, 0, 1, 2, 3];
+        var hour = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerHour));
+        (double, double, int, double)[] days = [(6.8, 14.2, 61, 80), (5.9, 12.6, 80, 60), (4.2, 11.8, 3, 20), (3.6, 13.9, 1, 5), (6.1, 16.4, 0, 0), (8.3, 15.2, 2, 10), (7.4, 12.1, 63, 70)];
+        Latest = new(now, 11.4, 2, true, 14.2, 6.8, [.. hours.Select((c, i) => new Hour(hour.AddHours(i), c, skies[i]))],
+            [.. Enumerable.Range(0, 48).Select(i => new Quarter(now.AddSeconds(i * 900 + 600), i is >= 2 and <= 9 ? 0.4 : 0, 61))], (int)TimeZoneInfo.Local.GetUtcOffset(now).TotalSeconds,
+            9.2, 71, 14, [.. days.Select((d, i) => new Daily(TimeZonesStore.Day(now).Start.AddHours(12 + i * 24), d.Item1, d.Item2, d.Item3, d.Item4, TimeZonesStore.Day(now).Start.AddHours(7.8 + i * 24), TimeZonesStore.Day(now).Start.AddHours(16.6 + i * 24)))]);
     }
 
     public override TimeSpan Interval => TimeSpan.FromMinutes(Failed ? 3 : 15);
@@ -76,8 +83,9 @@ public sealed class WeatherStore : WidgetStore
     public override async Task Refresh()
     {
         if (Where is not { } place) return;
-        var reply = await Net.Send($"{ForecastPage}?latitude={N(place.Latitude)}&longitude={N(place.Longitude)}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
-            + "&hourly=temperature_2m&minutely_15=precipitation,weather_code&forecast_days=2&forecast_hours=13&forecast_minutely_15=49&timeformat=unixtime&timezone=auto", limit: 1 << 20);
+        var reply = await Net.Send($"{ForecastPage}?latitude={N(place.Latitude)}&longitude={N(place.Longitude)}&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m"
+            + "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset&hourly=temperature_2m,weather_code,is_day"
+            + "&minutely_15=precipitation,weather_code&forecast_days=7&forecast_hours=13&forecast_minutely_15=49&timeformat=unixtime&timezone=auto", limit: 1 << 20);
         var fresh = reply is { Ok: true } ? Parse(reply.Json, DateTime.UtcNow) : null;
         Publish(() =>
         {
@@ -149,10 +157,16 @@ public sealed class WeatherStore : WidgetStore
         List<double?> days = Column("daily", "time"), highs = Column("daily", "temperature_2m_max"), lows = Column("daily", "temperature_2m_min");
         var seconds = (now - DateTime.UnixEpoch).TotalSeconds;
         var today = Math.Max(0, days.FindLastIndex(d => d <= seconds));
-        var hours = Column("hourly", "time").Zip(Column("hourly", "temperature_2m")).Where(p => p.First != null && p.Second != null).Select(p => new Hour(DateTime.UnixEpoch.AddSeconds(p.First!.Value), p.Second!.Value)).ToList();
+        static DateTime? At(double? unix) => unix is { } s ? DateTime.UnixEpoch.AddSeconds(s) : null;
+        List<double?> degrees = Column("hourly", "temperature_2m"), skies = Column("hourly", "weather_code"), light = Column("hourly", "is_day");
+        var hours = Column("hourly", "time").Select((t, i) => At(t) is { } at && degrees.ElementAtOrDefault(i) is { } c ? new Hour(at, c, (int)(skies.ElementAtOrDefault(i) ?? -1), light.ElementAtOrDefault(i) != 0) : null).OfType<Hour>().ToList();
+        List<double?> kinds = Column("daily", "weather_code"), chances = Column("daily", "precipitation_probability_max"), rises = Column("daily", "sunrise"), sets = Column("daily", "sunset");
+        var ahead = days.Select((t, i) => i >= today && At(t) is { } start && lows.ElementAtOrDefault(i) is { } low && highs.ElementAtOrDefault(i) is { } high
+            ? new Daily(start.AddHours(12), low, high, (int)(kinds.ElementAtOrDefault(i) ?? -1), chances.ElementAtOrDefault(i), At(rises.ElementAtOrDefault(i)), At(sets.ElementAtOrDefault(i))) : null).OfType<Daily>().ToList();
         List<double?> rain = Column("minutely_15", "precipitation"), codes = Column("minutely_15", "weather_code");
         var quarters = Column("minutely_15", "time").Select((t, i) => t is { } at && rain.ElementAtOrDefault(i) is { } mm ? new Quarter(DateTime.UnixEpoch.AddSeconds(at), mm, (int)(codes.ElementAtOrDefault(i) ?? 0)) : null).OfType<Quarter>().ToList();
-        return new(now, celsius, (int)code, current.Get("is_day").Num != 0, highs.ElementAtOrDefault(today), lows.ElementAtOrDefault(today), hours, quarters, (int)(reply.Get("utc_offset_seconds").Num ?? 0));
+        return new(now, celsius, (int)code, current.Get("is_day").Num != 0, highs.ElementAtOrDefault(today), lows.ElementAtOrDefault(today), hours, quarters, (int)(reply.Get("utc_offset_seconds").Num ?? 0),
+            current.Get("apparent_temperature").Num, current.Get("relative_humidity_2m").Num, current.Get("wind_speed_10m").Num, ahead);
     }
 
     // ---- Words
@@ -172,6 +186,14 @@ public sealed class WeatherStore : WidgetStore
         var whole = (int)Math.Round(fahrenheit ? celsius * 9 / 5 + 32 : celsius, MidpointRounding.AwayFromZero);
         return $"{(whole < 0 ? "\u2212" : "")}{Math.Abs(whole)}°";
     }
+
+    /// <summary>"9 mph", or "14 km/h" where roads are measured in kilometers.</summary>
+    public static string Speed(double kilometers, RegionInfo? region = null) =>
+        (region ?? RegionInfo.CurrentRegion) is { IsMetric: false } or { TwoLetterISORegionName: "GB" } ? $"{Math.Round(kilometers / 1.609344)} mph" : $"{Math.Round(kilometers)} km/h";
+
+    /// <summary>Sunset while it's light and the next sunrise when it's dark.</summary>
+    public static (string Name, DateTime At)? Sun(Forecast f, DateTime now) =>
+        (f.Days ?? []).SelectMany(d => new[] { ("Sunrise", d.Sunrise), ("Sunset", d.Sunset) }).Where(e => e.Item2 > now).Select(e => ((string, DateTime)?)(e.Item1, e.Item2!.Value)).FirstOrDefault();
 
     /// <summary>"Rain in 25 min", "Rain stops in 40 min", "Snow at 4 PM", or null when it stays dry (or can't be told).</summary>
     public static string? Outlook(Forecast f, DateTime now, CultureInfo? culture = null)

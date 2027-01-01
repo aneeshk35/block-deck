@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Scenery",
  "accent": "128,232,232",
- "widgets": "clean",
  "rain": false,
  "order": 14,
  "photo": {
@@ -15,6 +14,5 @@
   "w": 3840,
   "h": 2154
  },
- "still": true,
- "credit": "Photo: 1 lake louise pano 2019.jpg by Chensiyuan, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:1_lake_louise_pano_2019.jpg The photo is not altered."
+ "credit": "Photo: 1 lake louise pano 2019.jpg by Chensiyuan, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:1_lake_louise_pano_2019.jpg Cropped, sharpened and made to move."
 }

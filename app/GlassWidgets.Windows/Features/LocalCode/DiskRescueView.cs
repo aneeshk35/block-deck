@@ -15,6 +15,17 @@ internal sealed class DiskRescueView(DiskRescueStore store) : FeatureView<DiskRe
 
     protected override UIElement Build()
     {
+        var all = new DockPanel { LastChildFill = true };
+        var space = Space();
+        DockPanel.SetDock(space, Dock.Top);
+        all.Children.Add(space);
+        all.Children.Add(Folders());
+        return W.Frame(W.HeaderNamed("Disk Space Rescue", "disk", [.. Side()]), all, 3);
+    }
+
+    /// <summary>When it last looked, and a button to look again.</summary>
+    private List<UIElement?> Side()
+    {
         List<UIElement?> side = [];
         if (Store.Scanning is { } scanning)
         {
@@ -26,12 +37,46 @@ internal sealed class DiskRescueView(DiskRescueStore store) : FeatureView<DiskRe
             if (Store.ScannedAt is { } at) side.Add(Ui.Text(DateText.Short(at) is var age && age == "now" ? "Checked now" : $"Checked {age} ago", 10.5, Ui.Tertiary));
             side.Add(W.IconButton("refresh", "Look again", () => Store.Look(byHand: true)));
         }
-        var all = new DockPanel { LastChildFill = true };
-        var space = Space();
-        DockPanel.SetDock(space, Dock.Top);
-        all.Children.Add(space);
-        all.Children.Add(Folders());
-        return W.Frame(W.HeaderNamed("Disk Space Rescue", "disk", [.. side]), all, 3);
+        return side;
+    }
+
+    /// <summary>Small: the space that's free. Large: every folder worth clearing, with room to say what's in it.</summary>
+    protected override UIElement? Build(Room room)
+    {
+        if (room == Room.Medium) return null;
+        var (value, unit) = Store.Free is { } f && DiskRescueStore.Size(f).Split(' ') is [var n, var u] ? (n, u) : ("–", null);
+        var color = Store.IsLow ? Ui.Alert : Ui.Primary;
+        if (room == Room.Small)
+        {
+            var bar = W.MeterBar(Store.Used ?? 0, 8, Store.IsLow ? Ui.Alert : null);
+            bar.Margin = new Thickness(0, 6, 0, 0);
+            var clear = Store.Note.Text is null && Store.Clearable > 0 && Store.Scanning == null ? $"{DiskRescueStore.Size(Store.Clearable)} to clear" : null;
+            return CodeRooms.Small(W.HeaderNamed("Disk space", "disk"), bar, CodeRooms.Hero(value, unit, color: color), Store.Total is { } all ? $"free of {DiskRescueStore.Size(all)}" : "free",
+                Store.Clearing != null ? "Clearing" : Store.Scanning != null ? "Looking through folders" : clear ?? (Store.ScannedAt != null ? "Nothing big to clear" : "Not checked yet"), tip: clear == null ? null : "Make the widget bigger to clear folders");
+        }
+        var note = Store.Note;
+        var hero = new DockPanel { LastChildFill = true };
+        var free = CodeRooms.Hero(value, unit, 40, color);
+        hero.Children.Add(free);
+        var right = W.Stack(1, Ui.Text(Store.Total is { } total ? $"free of {DiskRescueStore.Size(total)}" : "", 11.5, Ui.Secondary), Ui.Text(Store.Clearable > 0 ? $"{DiskRescueStore.Size(Store.Clearable)} to clear" : Store.Used is { } used ? $"{Format.Percent(used)} used" : "", 11.5, Ui.Primary, FontWeights.SemiBold));
+        foreach (TextBlock t in right.Children) t.TextAlignment = TextAlignment.Right;
+        right.HorizontalAlignment = HorizontalAlignment.Right;
+        right.VerticalAlignment = VerticalAlignment.Bottom;
+        right.Margin = new Thickness(8, 0, 0, 6);
+        hero.Children.Add(right);
+        var top = W.Stack(6, hero, W.MeterBar(Store.Used ?? 0, 8, Store.IsLow ? Ui.Alert : null));
+        UIElement list;
+        if (Store.Items.Count > 0) list = CodeRooms.List(Store.Items, CodeRooms.LargeBody - 72, _page, p => { _page = p; Rebuild(); }, Tall, Row, note.Text, note.Alert);
+        else if (Store.Scanning != null) list = CodeRooms.Waiting(room, "Adding up the big folders");
+        else if (Store.ScannedAt != null) list = CodeRooms.State(room, "check", "Nothing big to clear", note.Text ?? "Caches and downloads that take more than 50 MB show up here.");
+        else list = CodeRooms.State(room, "folder", "Find space to clear", "Looks for caches that your tools make again by themselves.", CodeRooms.Next("Look for big folders", () => Store.Look(byHand: true)));
+        return CodeRooms.Page(W.HeaderNamed("Disk Space Rescue", "disk", [.. Side()]), top, list, 14);
+    }
+
+    private FrameworkElement Tall(CleanupItem item)
+    {
+        var t = item.Target;
+        return CodeRooms.Tall(null, t.Title, t.Kind == CleanupKind.ShowOnly ? "Download again if removed" : t.About, t.Kind == CleanupKind.Docker ? null : () => { if (!Store.IsSample) OpenIn.Explorer(t.Path); }, t.About + ".", right: [W.Number(DiskRescueStore.Size(item.Bytes), 12, Ui.Primary), Action(item)]);
     }
 
     private StackPanel Space()
@@ -84,10 +129,12 @@ internal sealed class DiskRescueView(DiskRescueStore store) : FeatureView<DiskRe
         var t = item.Target;
         // Keeps the word that says what will be cleared when a project has a long name.
         var title = t.Title.Length > 30 ? $"{t.Title[..17]}…{t.Title[^12..]}" : t.Title;
-        UIElement? action = Store.Clearing == t.Id ? W.Quiet("Clearing") : t.IsClearable ? Clear(item) : t.Kind == CleanupKind.Settings ? W.Chip("Open Settings", () => { if (!Store.IsSample) OpenIn.Settings("storagesense"); }) : null;
         return W.Row(title, t.Kind == CleanupKind.ShowOnly ? "download again if removed" : null, value: DiskRescueStore.Size(item.Bytes), strong: false,
-            onClick: t.Kind == CleanupKind.Docker ? null : () => { if (!Store.IsSample) OpenIn.Explorer(t.Path); }, tip: t.About + ".", trailing: action);
+            onClick: t.Kind == CleanupKind.Docker ? null : () => { if (!Store.IsSample) OpenIn.Explorer(t.Path); }, tip: t.About + ".", trailing: Action(item));
     }
+
+    private UIElement? Action(CleanupItem item) => Store.Clearing == item.Target.Id ? W.Quiet("Clearing") : item.Target.IsClearable ? Clear(item)
+        : item.Target.Kind == CleanupKind.Settings ? W.Chip("Open Settings", () => { if (!Store.IsSample) OpenIn.Settings("storagesense"); }) : null;
 
     private Button Clear(CleanupItem item)
     {

@@ -77,15 +77,22 @@ public sealed record CommandSetup
 /// <param name="Problem">Null when it worked.</param>
 public sealed record CommandResult(string Hero, IReadOnlyList<string> Rest, string? Problem, bool Alert, DateTime At)
 {
+    /// <summary>Lines kept after the first. The large widget shows this many.</summary>
+    public const int Most = 12;
+
+    /// <summary>The big value as a number, for the chart: "214", "1,204" or "53%".</summary>
+    public double? Number => Problem == null && double.TryParse(Hero.Trim().TrimEnd('%'), System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands,
+        System.Globalization.CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : null;
+
     public static CommandResult Read(Shell.Output? o, string alert, DateTime at)
     {
         if (o == null) return new("", [], "PowerShell didn't start", false, at);
         List<string> lines = UserCommand.Lines(o.Out), errors = UserCommand.Reasons(o.Err);
         var wanted = alert.Trim();
         var hit = wanted.Length > 0 && lines.Concat(errors).Any(l => l.Contains(wanted, StringComparison.CurrentCultureIgnoreCase));
-        if (o.TimedOut) return new("", [.. lines.Concat(errors).TakeLast(3)], "Stopped after 30 s", hit, at);
-        if (o.Status != 0) return new("", [.. (errors.Count == 0 ? lines : errors).TakeLast(3)], $"Exit {o.Status}", hit, at);
-        return new(lines.FirstOrDefault() ?? "", [.. lines.Skip(1).TakeLast(3)], null, hit, at);
+        if (o.TimedOut) return new("", [.. lines.Concat(errors).TakeLast(Most)], "Stopped after 30 s", hit, at);
+        if (o.Status != 0) return new("", [.. (errors.Count == 0 ? lines : errors).TakeLast(Most)], $"Exit {o.Status}", hit, at);
+        return new(lines.FirstOrDefault() ?? "", [.. lines.Skip(1).TakeLast(Most)], null, hit, at);
     }
 
     /// <summary>What to keep showing after a failure. Not when the output has the text they want to be told about: then the failure is the news.</summary>
@@ -105,14 +112,18 @@ public sealed class MyCommandStore : WidgetStore
     /// <summary>The last one that worked, shown dimmed when a later run fails.</summary>
     public CommandResult? Good { get; private set; }
     public bool Running { get; private set; }
+    /// <summary>The numbers it printed since the app started, oldest first. Empty for a command that prints words.</summary>
+    public IReadOnlyList<double> History { get; private set; } = [];
+    private const int MostHistory = 120;
 
     public MyCommandStore(bool sample, Func<string, object> words) : base(sample, "myCommand")
     {
         _words = words;
         Setup = Load("setup", new CommandSetup());
         if (!sample) return;
-        Setup = new() { Command = "Get-PSDrive C", Label = "Free disk", Unit = "GB", Seconds = 300 };
-        Result = new("214", ["460 GB in all", "53% used"], null, false, DateTime.UtcNow);
+        Setup = new() { Command = ".\\disk-report.ps1", Label = "Free disk", Unit = "GB", Seconds = 300 };
+        Result = new("214", ["460 GB in all", "53% used", "Projects   96 GB", "Downloads  41 GB", "Pictures   28 GB"], null, false, DateTime.UtcNow);
+        History = [238, 238, 237, 235, 235, 231, 230, 230, 226, 219, 219, 217, 224, 224, 223, 221, 220, 220, 218, 215, 215, 216, 214, 214];
     }
 
     public override TimeSpan Interval => Setup.IsEmpty ? Never : TimeSpan.FromSeconds(Math.Clamp(Setup.Seconds, 5, 3600));
@@ -123,7 +134,7 @@ public sealed class MyCommandStore : WidgetStore
         if (IsSample) return;
         Publish(() =>
         {
-            if (next.Command != Setup.Command) (Result, Good) = (null, null);
+            if (next.Command != Setup.Command) (Result, Good, History) = (null, null, []);
             Setup = next;
             _skipUntil = default;
         });
@@ -153,6 +164,7 @@ public sealed class MyCommandStore : WidgetStore
                 if (o is { TimedOut: true }) _skipUntil = DateTime.UtcNow.AddMinutes(5);
                 Result = next;
                 if (next.Problem == null) Good = next;
+                if (next.Number is { } n) History = [.. History.Append(n).TakeLast(MostHistory)];
             });
         }
     }

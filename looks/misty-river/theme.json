@@ -1,0 +1,16 @@
+{
+ "name": "Misty River",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "204,224,211",
+ "rain": true,
+ "order": 64,
+ "photo": {
+  "title": "Misty River (Unsplash)",
+  "artist": "pine watt",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/2Hzmz15wGik"
+ },
+ "credit": "Photo by pine watt on Unsplash, https://unsplash.com/photos/2Hzmz15wGik Cropped, sharpened and made to move."
+}

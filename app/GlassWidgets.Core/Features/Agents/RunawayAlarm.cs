@@ -59,7 +59,7 @@ public sealed partial class RunawayAlarmStore : AgentFeedStore
     {
         Limits = Load("rules", new Rules());
         _usual = [.. Load("pace", Array.Empty<double>()).Where(double.IsFinite)];
-        if (sample) Flags = [new("a", "Checkout redesign", Why.Failing, 6)];
+        if (sample) Flags = [new("a", "Checkout redesign", Why.Failing, 6), new("d", "Push notifications", Why.Burning, 7)];
         if (sample) _background = new Dictionary<string, Background> { ["a"] = new("a", "a", 0) };
     }
 

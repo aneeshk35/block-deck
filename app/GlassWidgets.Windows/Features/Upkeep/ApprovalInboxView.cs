@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,8 +20,70 @@ internal sealed class ApprovalInboxView(ApprovalInboxStore store) : FeatureView<
 
     protected override UIElement Build()
     {
-        if (Store.Current is { } ask) return W.Frame(Header(), Question(ask), 7);
-        return W.Frame(Header(), Store.Waiting.Count > 0 ? List() : Quiet());
+        if (Store.Current is { } ask) return W.Frame(Header(), Question(ask, 3), 7);
+        return W.Frame(Header(), Store.Waiting.Count > 0 ? List() : Quiet(Room.Medium));
+    }
+
+    protected override UIElement? Build(Room room) => room switch { Room.Small => Small(), Room.Large => Large(), _ => null };
+
+    // ---- Small: who asks for what. Answering takes more room than this, so its button opens the whole request.
+
+    private UIElement Small()
+    {
+        if (Store.Current is { } ask)
+        {
+            var next = Store.Asks.Count > 1 ? W.Flat(W.Line(2, W.Number($"{Store.Asks.IndexOf(ask) + 1}/{Store.Asks.Count}"), Icons.Make("chevronRight", 7, Ui.Secondary)), Store.ShowNext, "Next question") : null;
+            var icon = Icons.Make("shield", 24, Ui.Alert);
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            return Parts.Small(next == null ? W.Header("approvalInbox") : W.HeaderNamed("Approvals", "shield", next), icon, new Border { Height = 1 }, Parts.Headline(Store.NameOf(ask), 16, 1), Ui.Text(ask.Title, 11.5, Ui.Alert), new Border { Height = 3 },
+                W.Chip("Review", () => { if (!Store.IsSample) ApprovalReview.Show(ask, Store); }, prominent: true, tip: "See the whole request and answer it"));
+        }
+        var waiting = Store.Waiting;
+        if (waiting.Count == 0) return W.Frame(W.Header("approvalInbox"), Quiet(Room.Small));
+        var first = waiting[0];
+        var words = Parts.Small(W.Header("approvalInbox"), Parts.Big($"{waiting.Count}", color: Ui.Alert), W.Strong(waiting.Count == 1 ? $"{first.Name} needs you" : "agents need you"), W.Quiet(waiting.Count == 1 ? ApprovalInboxStore.Wants(first) : first.Name + " first"));
+        var all = W.Flat(words, () => Store.Focus(first), $"Go to {first.Name}");
+        (all.HorizontalContentAlignment, all.ToolTip) = (HorizontalAlignment.Stretch, "Go to this session");
+        words.Height = 132;
+        return all;
+    }
+
+    // ---- Large: the request with more of it in sight, then every agent that's open.
+
+    private UIElement Large()
+    {
+        List<(string, FrameworkElement)> rows = [];
+        var ask = Store.Current;
+        foreach (var other in Store.Asks.Where(a => a != ask))
+            rows.Add(("Also asking", Parts.Two(Store.NameOf(other), other.Title, Mark.Colored(Ui.Alert), () => Store.Show(other), "Show this question", alert: true)));
+        var now = DateTime.UtcNow;
+        foreach (var s in Store.Waiting) rows.Add(("Waiting for you", Agent(s, now)));
+        foreach (var s in Store.Sessions.Where(s => s.State == AgentState.Working)) rows.Add(("Working", Agent(s, now)));
+        foreach (var s in Store.Sessions.Where(s => s.State == AgentState.Idle)) rows.Add(("Done for now", Agent(s, now)));
+        if (ask == null && rows.Count == 0) return W.Frame(Header(), Quiet(Room.Large));
+
+        UIElement? setup = Store.Installed || ask != null ? null : W.Split(W.Quiet("Want to answer from here?"), W.Chip("Set up", () => Parts.ShowOptions("approvalInbox")));
+        var room = Parts.LargeBody - (setup == null ? 0 : 26);
+        if (ask != null)
+        {
+            var lines = Math.Clamp(Lines(ask), 3, rows.Count == 0 ? 14 : 9);
+            // Name, box, buttons and the gaps between.
+            var question = Question(ask, lines);
+            room -= 16 + LineHeight * lines + 10 + 18 + 14 + 29;
+            return W.Frame(Header(), Parts.Over(rows.Count == 0 ? question : W.Stack(14, question, Parts.Rule(), Parts.Fill(room, 2, rows)), setup));
+        }
+        var status = Store.Waiting.Count == 0 ? W.Line(10, Icons.Make("check", 18), Parts.Headline("Nothing needs you", 17, 1)) : W.Line(8, Parts.Big($"{Store.Waiting.Count}", size: 30, color: Ui.Alert), Parts.Headline(Store.Waiting.Count == 1 ? "agent needs you" : "agents need you", 17, 1));
+        status.Height = 34;
+        return W.Frame(Header(), Parts.Over(W.Stack(12, status, Parts.Fill(room - 46, 2, rows)), setup));
+    }
+
+    private FrameworkElement Agent(LiveSession s, DateTime now)
+    {
+        var (waiting, working) = (s.State == AgentState.Waiting, s.State == AgentState.Working);
+        var what = waiting ? ApprovalInboxStore.Wants(s) : working ? s.Action ?? "Working" : "Finished its turn";
+        var where = s.Title != null && s.Project.Length > 0 ? s.Project : s.Codex ? "Codex" : null;
+        return Parts.Two(s.Name, where == null ? what : $"{what} · {where}", waiting ? Mark.Colored(Ui.Alert) : working ? Mark.Pulsing : Mark.Colored(Ui.Tertiary), () => Store.Focus(s), "Go to this session", waiting, false,
+            s.Updated == DateTime.MinValue ? null : W.Number(Words.Elapsed(s.Updated, now)));
     }
 
     private FrameworkElement Header()
@@ -48,17 +111,20 @@ internal sealed class ApprovalInboxView(ApprovalInboxStore store) : FeatureView<
         return t;
     }
 
-    /// <summary>Whether every character shows in the widget's three lines. Measured a little narrower than it's drawn.</summary>
-    private static bool Fits(AgentAsk ask)
+    /// <summary>How many lines the whole request takes. Measured a little narrower than it's drawn.</summary>
+    private static int Lines(AgentAsk ask)
     {
         // Long text can't fit, and measuring it on every redraw would be slow.
-        if (ask.Brief.Length >= 400 || ask.Title.Length > 32) return false;
+        if (ask.Brief.Length >= 1000) return int.MaxValue;
         var t = Request(ask.Brief);
         t.Measure(new Size(TextWidth - 8, double.PositiveInfinity));
-        return t.DesiredSize.Height <= LineHeight * 3 + 1;
+        return (int)Math.Ceiling((t.DesiredSize.Height - 1) / LineHeight);
     }
 
-    private UIElement Question(AgentAsk ask)
+    /// <summary>Whether every character shows in the box.</summary>
+    private static bool Fits(AgentAsk ask, int lines) => ask.Title.Length <= 32 && Lines(ask) <= lines;
+
+    private UIElement Question(AgentAsk ask, int lines)
     {
         if (_asked != ask.Id)
         {
@@ -69,13 +135,13 @@ internal sealed class ApprovalInboxView(ApprovalInboxStore store) : FeatureView<
         void Act(ApprovalBox.Reply reply) { if (ready) Store.Answer(ask.Id, reply); }
         void There() { var session = Store.SessionOf(ask); Store.Answer(ask.Id, ApprovalBox.Reply.None); Store.Focus(session); }
 
-        var fits = Fits(ask);
+        var fits = Fits(ask, lines);
         var name = W.Row(Words.Cut(Store.NameOf(ask), Math.Clamp(46 - ask.Title.Length, 12, 28)), ask.Title, onClick: There, tip: "Go to this session and answer there");
         name.Height = 16;
-        var text = Request(fits ? ask.Brief : Words.Start(ask.Brief, 400));
-        text.MaxHeight = LineHeight * 3;
+        var text = Request(fits ? ask.Brief : Words.Start(ask.Brief, 1000));
+        text.MaxHeight = LineHeight * lines;
         text.TextTrimming = TextTrimming.CharacterEllipsis;
-        var box = new Border { Child = text, Background = Ui.Chip, CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 5, 9, 5), Height = LineHeight * 3 + 10, ToolTip = fits ? Words.Start(ask.Full, 1000) : "Use Read it all to see the rest" };
+        var box = new Border { Child = text, Background = Ui.Chip, CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 5, 9, 5), Height = LineHeight * lines + 10, ToolTip = fits ? Words.Start(ask.Full, 1000) : "Use Read it all to see the rest" };
         var buttons = W.Split(W.Line(6,
             fits ? W.Chip("Allow once", () => Act(ApprovalBox.Reply.Allow), prominent: true) : W.Chip("Read it all", () => { if (ready && !Store.IsSample) ApprovalReview.Show(ask, Store); }, "zoom", prominent: true),
             W.Chip("Deny", () => Act(ApprovalBox.Reply.Deny))), W.Chip("Answer there", () => { if (ready) There(); }));
@@ -102,11 +168,11 @@ internal sealed class ApprovalInboxView(ApprovalInboxStore store) : FeatureView<
         return all;
     }
 
-    private UIElement Quiet()
+    private UIElement Quiet(Room room)
     {
-        if (!Store.Loaded) return W.Empty("shield", "Looking for agents");
+        if (!Store.Loaded) return Parts.Nothing(room, "shield", "Looking for agents");
         var n = Store.Working;
-        return W.Empty("check", "Nothing needs you", n > 0 ? $"{Words.Count(n, "agent is", "agents are")} working." : "Questions from your agents show up here.");
+        return Parts.Nothing(room, "check", "Nothing needs you", n > 0 ? $"{Words.Count(n, "agent is", "agents are")} working." : room == Room.Small ? null : "Questions from your agents show up here.");
     }
 }
 

@@ -28,8 +28,9 @@ public sealed record ServiceKey(string Id, string Title, string Detail, string P
     public static readonly ServiceKey Linear = new("linear", "Linear", "Next Ticket, beside your GitHub issues.", "https://linear.app/settings/account/security", Key);
     public static readonly ServiceKey HuggingFace = new("huggingFace", "Hugging Face", "Credits Left.", "https://huggingface.co/settings/tokens", Key);
     public static readonly ServiceKey Runpod = new("runpod", "Runpod", "Credits Left. Read-only access is enough.", "https://console.runpod.io/user/settings", Key);
+    public static readonly ServiceKey Unsplash = new("unsplash", "Unsplash", "Looks: photos for your wallpaper. Free. Use the Access Key, not the Secret Key.", Features.Photos.UnsplashApi.KeyPage, new KeyField("key", "Access Key"));
 
-    public static readonly ServiceKey[] All = [OpenRouter, XAI, AnthropicAdmin, OpenAIAdmin, Vercel, Sentry, Langfuse, Linear, HuggingFace, Runpod];
+    public static readonly ServiceKey[] All = [OpenRouter, XAI, AnthropicAdmin, OpenAIAdmin, Vercel, Sentry, Langfuse, Linear, HuggingFace, Runpod, Unsplash];
 
     public bool Equals(ServiceKey? other) => other?.Id == Id;
     public override int GetHashCode() => Id.GetHashCode();

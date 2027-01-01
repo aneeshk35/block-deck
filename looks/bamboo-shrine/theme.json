@@ -1,0 +1,10 @@
+{
+ "name": "Bamboo Shrine",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "209,218,145",
+ "rain": false,
+ "order": 32,
+ "credit": "Made for BlockDeck. Every block and texture is drawn by code; no game files."
+}

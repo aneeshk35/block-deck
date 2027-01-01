@@ -1,6 +1,6 @@
 namespace GlassWidgets;
 
-public enum Category { Ai, Models, Code, School, ThisPc, Everyday, OtherComputer }
+public enum Category { Original, Ai, Models, Code, School, ThisPc, Everyday, OtherComputer }
 
 /// <summary>Something a widget needs before it can show everything, for the badge on its card.</summary>
 public sealed record Need(string Id, string Title, CommandTool? NeededTool = null, ServiceKey? NeededKey = null)
@@ -22,18 +22,29 @@ public sealed record WidgetSpec(string Id, string Title, string Summary, Categor
     public int Columns => Wide ? 2 : 1;
     /// <summary>Lays itself out for whatever size it has, edge to edge, instead of being drawn bigger.</summary>
     public bool Fluid { get; init; }
+    /// <summary>No glass: the content is straight on the wallpaper. It has one look, so "simple" changes nothing.</summary>
+    public bool Bare { get; init; }
+    /// <summary>The content goes right up to the edge.</summary>
+    public bool Edgeless => Fluid || Bare;
+    /// <summary>A picture already, so the simple look leaves it as it is.</summary>
+    public bool OneLook { get; init; }
+    /// <summary>One of the widgets BlockDeck started with: how much room it takes at the size it had then, which is its Large.</summary>
+    public Span? Full { get; init; }
 }
 
 public static class WidgetCatalog
 {
     public static string TitleOf(Category c) => c switch
     {
-        Category.Ai => "AI agents", Category.Models => "Models and money", Category.Code => "Code and shipping", Category.School => "School",
+        Category.Original => "BlockDeck originals", Category.Ai => "AI agents", Category.Models => "Models and money", Category.Code => "Code and shipping", Category.School => "School",
         Category.ThisPc => "This PC", Category.Everyday => "Everyday", _ => "Your other computer",
     };
 
     public static readonly WidgetSpec[] All =
     [
+        new("textClock", "Big day", "The day in huge block letters, with the date and the time", Category.Original, true) { Bare = true, Full = new(12, 3) },
+        new("textStats", "PC stats", "Your PC's numbers as lines of text, like a game's debug screen", Category.Original, true) { Bare = true, Full = new(7, 5) },
+        new("textCalendar", "Block calendar", "The month on a stone panel, a square for every day", Category.Original, true) { Bare = true, Full = new(8, 8) },
         new("aiMonitor", "AI activity", "Claude Code and Codex sessions that are working or waiting for you", Category.Ai, true),
         new("tasks", "Tasks", "Downloads in progress and Claude Code or Codex sessions", Category.Ai, true),
         new("vitals", "System vitals", "CPU, memory and disk", Category.ThisPc, false),
@@ -43,7 +54,7 @@ public static class WidgetCatalog
         new("dropShelf", "Drop shelf", "Drop files here to send them to your other computer", Category.OtherComputer, false, Need.PairedComputer),
         new("peerStatus", "Other computer", "CPU, memory and battery of your other computer", Category.OtherComputer, false, Need.PairedComputer),
         new("nowPlaying", "Now playing", "What's playing in Spotify, your browser or any other player", Category.Everyday, true),
-        new("vinyl", "Vinyl player", "A turntable that plays along with Spotify or any other player", Category.Everyday, true) { Fluid = true },
+        new("lanternRoom", "Lantern Room", "A 3D room with a turntable that plays along with Spotify or any other player", Category.Everyday, true) { Fluid = true, OneLook = true },
         new("quickCapture", "Quick capture", "Type a thought and press Enter", Category.Everyday, true),
         new("aiLimits", "AI limits", "How much of your AI usage is left, and when it resets", Category.Ai, true, Need.SignIn),
         new("approvalInbox", "Approval Inbox", "Agents waiting on you, with allow and deny", Category.Ai, true, Need.Tool(CommandTool.Claude), Need.AgentHook),

@@ -108,6 +108,9 @@ public sealed class DaySelfTest : SelfTest
         Equal(FocusSessionStore.Message(Phase.Focus, 300), "Session done. Take a 5 minute break", "message before a break");
         Equal(FocusSessionStore.Message(Phase.Focus, 0), "Session done", "message without a break");
         Equal(FocusSessionStore.Message(Phase.Rest, 0), "Your break is over", "message after a break");
+        Equal(FocusSessionStore.Counted([new("", 0), new("2026-01-02", 2)], "2026-01-02"), [new("2026-01-02", 3)], "one more today");
+        Equal(FocusSessionStore.Counted([new("2026-01-02", 2)], "2026-01-01").Select(d => d.Count), [1, 2], "a day that ended while asleep");
+        Equal(new FocusSessionStore(true).Week(DateTime.UtcNow).Select(d => d.Count), [4, 6, 2, 5, 0, 4, 3], "the week");
         Equal(new FocusSessionStore(true).Glance(DateTime.UtcNow).Value, "18:42", "sample focus");
     }
 
@@ -122,6 +125,7 @@ public sealed class DaySelfTest : SelfTest
         Equal(TimeZonesStore.Best([london, tokyo], hours, winter), null, "London and Tokyo share nothing");
         Equal(TimeZonesStore.Best([angeles, london, london], hours, TimeZonesStore.Day(T0, angeles)), null, "the best time is in the middle of your night");
         Equal(TimeZonesStore.Best([york, london, london], hours, TimeZonesStore.Day(T0, york))?.Count, 3, "a shared time with two people");
+        Equal((TimeZonesStore.Apart(T0, tokyo, london), TimeZonesStore.Apart(T0, york, london), TimeZonesStore.Apart(T0, Z("Asia/Kolkata"), london), TimeZonesStore.Apart(T0, london, london)), ("9 h ahead", "5 h behind", "5 h 30 min ahead", "same time"), "how far apart");
         var fall = TimeZonesStore.Day(DateTime.UnixEpoch.AddSeconds(1_793_520_000), angeles);      // 1 November 2026, the clocks go back
         Check(fall.Seconds == 25 * 3600 && TimeZonesStore.Moment(12, fall, angeles) == fall.Start.AddHours(13) && TimeZonesStore.Moment(0, fall, angeles) == fall.Start, "noon on a 25-hour day");
         // 10:00 in Riyadh, from Friday 15 January 2027

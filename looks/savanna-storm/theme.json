@@ -1,0 +1,16 @@
+{
+ "name": "Savanna Storm",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "212,190,130",
+ "rain": false,
+ "order": 82,
+ "photo": {
+  "title": "Savanna Storm (Unsplash)",
+  "artist": "Michael Starkie",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/iaEbGAAQi3Q"
+ },
+ "credit": "Photo by Michael Starkie on Unsplash, https://unsplash.com/photos/iaEbGAAQi3Q Cropped, sharpened and made to move."
+}

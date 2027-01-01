@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Scenery",
  "accent": "158,206,255",
- "widgets": "clean",
  "rain": false,
  "order": 24,
  "photo": {
@@ -15,6 +14,5 @@
   "w": 3840,
   "h": 2160
  },
- "still": true,
- "credit": "Photo: Lake Mystery, Canterbury, New Zealand 05.jpg by Michal Klajban, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Lake_Mystery,_Canterbury,_New_Zealand_05.jpg The photo is not altered."
+ "credit": "Photo: Lake Mystery, Canterbury, New Zealand 05.jpg by Michal Klajban, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Lake_Mystery,_Canterbury,_New_Zealand_05.jpg Cropped, sharpened and made to move."
 }

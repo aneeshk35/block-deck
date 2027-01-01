@@ -6,7 +6,7 @@
     <AssemblyName>BlockDeckLive</AssemblyName>
     <Product>BlockDeck</Product>
     <AssemblyTitle>BlockDeck live wallpaper</AssemblyTitle>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <PlatformTarget>x64</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -19,6 +19,8 @@
     <Compile Include="Live.cs" />
     <EmbeddedResource Include="kit.hlsl" LogicalName="kit.hlsl" />
     <EmbeddedResource Include="tail.hlsl" LogicalName="tail.hlsl" />
+    <EmbeddedResource Include="fx.hlsl" LogicalName="fx.hlsl" />
+    <EmbeddedResource Include="glass.hlsl" LogicalName="glass.hlsl" />
     <!-- lets it build without the 4.8 developer pack -->
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

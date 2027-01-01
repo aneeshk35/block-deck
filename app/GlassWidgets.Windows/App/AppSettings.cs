@@ -8,7 +8,7 @@ namespace GlassWidgets.Windows;
 
 internal sealed class AppSettings
 {
-    public const double DefaultTint = 0.62;
+    public const double DefaultTint = 0.3;
 
     /// <summary>What a new install starts with: widgets that need no account and use no network.</summary>
     public List<string> Enabled { get; set; } = ["clock", "vitals", "network", "quickCapture"];
@@ -16,7 +16,10 @@ internal sealed class AppSettings
     public Dictionary<string, double[]> Positions { get; set; } = [];
     /// <summary>Widgets that aren't their usual size, in half steps of the grid, under the same names as Positions.</summary>
     public Dictionary<string, int[]> Sizes { get; set; } = [];
-    public double Tint { get; set; } = DefaultTint;
+    /// <summary>How dark the glass was before 1.1, and still is in the Glass Widgets app, which keeps its settings in the same file.</summary>
+    public double Tint { get; set; } = 0.62;
+    /// <summary>How dark the glass is, 0.12 to 0.82.</summary>
+    public double Shade { get; set; } = DefaultTint;
     public bool Locked { get; set; }
     public bool SnapToGrid { get; set; } = true;
     /// <summary>Every widget as one big number or shape. Clicking one opens the detailed version.</summary>
@@ -30,7 +33,12 @@ internal sealed class AppSettings
     /// <summary>What another version, or the other of Glass Widgets and BlockDeck, keeps in the same file. Written back as it was.</summary>
     [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Others { get; set; }
 
-    public bool IsSimple(string kind) => LookOverrides.TryGetValue(kind, out var simple) ? simple : SimpleLook;
+    public bool IsSimple(string kind) => WidgetCatalog.Find(kind) is not { Bare: true } and not { OneLook: true } && (LookOverrides.TryGetValue(kind, out var simple) ? simple : SimpleLook);
+
+    /// <summary>The widgets BlockDeck started with.</summary>
+    public static readonly string[] TextKinds = OriginalPlaces.Kinds;
+    /// <summary>All of those are on.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool TextLook => TextKinds.All(Enabled.Contains);
 
     public void SetSimple(string kind, bool simple)
     {
@@ -47,12 +55,14 @@ internal sealed class AppSettings
         Sizes = (Sizes ?? []).Where(p => p.Value is { Length: 2 }).ToDictionary();
         LookOverrides ??= [];
         SimpleFont ??= "thin";
+        Shade = double.IsFinite(Shade) ? Math.Clamp(Shade, 0.12, 0.82) : DefaultTint;
         return this;
     }
 
     /// <summary>Version 0.1 had three widgets under other names, and saved places with the soft edge included.</summary>
     private AppSettings Upgraded()
     {
+        Renamed("vinyl", "lanternRoom");
         if (Version >= 2) return this;
         static string Now(string old) => old switch { "drop" => "dropShelf", "status" => "peerStatus", _ => old };
         Enabled = [.. Enabled.Select(Now).Distinct()];
@@ -60,6 +70,23 @@ internal sealed class AppSettings
         Version = 2;
         Save();
         return this;
+    }
+
+    /// <summary>
+    /// A widget that took another's place gets its spot and size. Only when the old one was on: Glass Widgets may still
+    /// have it, and what it saved for a widget that's off is its own business.
+    /// </summary>
+    private void Renamed(string old, string now)
+    {
+        if (!Enabled.Contains(old)) return;
+        Enabled = [.. Enabled.Select(k => k == old ? now : k).Distinct()];
+        // Where it was seen last comes first: each look had a place of its own.
+        foreach (var key in IsSimple(old) ? new[] { "simple." + old, old } : [old, "simple." + old])
+        {
+            if (Positions.Remove(key, out var place)) Positions.TryAdd(now, place);
+            if (Sizes.Remove(key, out var size)) Sizes.TryAdd(now, size);
+        }
+        LookOverrides.Remove(old);
     }
 
     /// <summary>

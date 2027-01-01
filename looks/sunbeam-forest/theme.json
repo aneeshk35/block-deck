@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Scenery",
  "accent": "206,240,170",
- "widgets": "clean",
  "rain": false,
  "order": 21,
  "photo": {
@@ -15,6 +14,5 @@
   "w": 3840,
   "h": 2560
  },
- "still": true,
- "credit": "Photo: Dülmen, Rorup, NSG Roruper Holz -- 2021 -- 8187-91.jpg by Dietmar Rabich, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Rorup,_NSG_Roruper_Holz_--_2021_--_8187-91.jpg The photo is not altered."
+ "credit": "Photo: Dülmen, Rorup, NSG Roruper Holz -- 2021 -- 8187-91.jpg by Dietmar Rabich, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Rorup,_NSG_Roruper_Holz_--_2021_--_8187-91.jpg Cropped, sharpened and made to move."
 }

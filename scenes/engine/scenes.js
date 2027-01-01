@@ -1,6 +1,6 @@
 // Three hand-composed block worlds.
 const W = 256, H = 112, D = 256;
-const vox = new Uint8Array(W * H * D);
+const vox = new Uint16Array(W * H * D); // room for more than 255 kinds of block
 const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
 const set = (x, y, z, m) => { x |= 0; y |= 0; z |= 0; if (inb(x, y, z)) vox[x + W * (y + H * z)] = m; };
 const get = (x, y, z) => inb(x | 0, y | 0, z | 0) ? vox[(x | 0) + W * ((y | 0) + H * (z | 0))] : 0;

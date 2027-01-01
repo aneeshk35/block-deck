@@ -1,0 +1,16 @@
+{
+ "name": "Aurora Lake",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Space",
+ "accent": "113,225,125",
+ "rain": false,
+ "order": 79,
+ "photo": {
+  "title": "Aurora Lake (Unsplash)",
+  "artist": "Niilo Isotalo",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/FdEb6KaVIq4"
+ },
+ "credit": "Photo by Niilo Isotalo on Unsplash, https://unsplash.com/photos/FdEb6KaVIq4 Cropped, sharpened and made to move."
+}

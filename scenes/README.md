@@ -19,6 +19,7 @@ Which scripts belong to which look:
 | Look | Scripts |
 | --- | --- |
 | Christmas Village, Aurora Village, Lush Cave, Nether Fortress, Sakura Lake, Autumn Castle, Skylands | `engine/`, then `blend/*_glow.py` and `blend/castle_layers.py` for the finishing layers |
+| Autumn Gorge, Bamboo Shrine, Birch Rain, Coral Garden, Crystal Cave, Ember Coast, First Light, Giant Woods, Golden Windmill, Harbour Morning, Lavender Hills, Mesa Sunset, Mushroom Hollow, Neon Koi Street, Oasis Temple, Pumpkin Village, River City Dusk, Rooftop Garden, Spring Temple, Void City, Winter Pagoda, Wisteria Canal | `engine/scenes/<id>.js` with its `.json`, and the extra blocks in `engine/more.js`. `render.py <id> span 3840 2458 <samples> <id> fx` saves the picture and the maps for `live/fx.hlsl` |
 | Event Horizon | `blend/blackhole_*.py` |
 | Orbital Station | `blend/orbit_*.py` |
 | Above the Clouds | `blend/cloudsea_*`, start with `cloudsea_all.sh` |

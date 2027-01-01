@@ -40,7 +40,8 @@ internal sealed class WidgetManager : IDisposable
         Native.SetWindowPos(_marker.Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE);
         _watch.Tick += (_, _) => UpdateVisibility();
         _watch.Start();
-        _desktop.Tick += (_, _) => FollowDesktop();
+        _desktop.Tick += (_, _) => { FollowDesktop(); ShareGlass(); };
+        StillGlass.Changed += Repaint;
         _desktop.Start();
         _onForeground = (_, _, _, _, _, _, _) =>
         {
@@ -59,11 +60,45 @@ internal sealed class WidgetManager : IDisposable
         _desktop.Stop();
         Native.UnhookWinEvent(_hook);
         _marker.Dispose();
+        StillGlass.Changed -= Repaint;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnScreens;
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSession;
         foreach (var w in _windows.Values.ToList()) w.Close();
         _windows.Clear();
+        _share?.Dispose();
+        _share = null;
     }
+
+    // ---- Glass
+
+    private GlassShare? _share = NewShare();
+    private bool _drawn;
+    private DateTime _lookedBehind;
+
+    private static GlassShare? NewShare()
+    {
+        try { return new GlassShare("BlockDeckGlass" + (AppPaths.TestFolder == null ? "" : "Test")); }
+        catch (Exception e) { Log.Error("Shared glass", e); return null; }
+    }
+
+    /// <summary>Tells the moving wallpaper where the glass goes, and lets the widgets draw their own when there is none.</summary>
+    public void ShareGlass()
+    {
+        if (_share is not { } share) { if (!_drawn) Behind(); return; }
+        share.Write([.. _windows.Values.Select(w => w.Pane(Settings.Shade)).OfType<GlassShare.Pane>()]);
+        var drawn = share.Drawn;
+        if (drawn != _drawn) { _drawn = drawn; Repaint(); }
+        if (!drawn) Behind();
+    }
+
+    private void Behind()
+    {
+        if ((DateTime.UtcNow - _lookedBehind).TotalSeconds < 3) return;
+        _lookedBehind = DateTime.UtcNow;
+        if (_windows.Count > 0) StillGlass.Look();
+    }
+
+    private void Repaint() { foreach (var w in _windows.Values) w.Glaze(_drawn); }
 
     private void FollowDesktop()
     {
@@ -97,16 +132,59 @@ internal sealed class WidgetManager : IDisposable
         Changed?.Invoke();
     }
 
-    public void SetOn(string kind, bool on)
+    public void SetOn(string kind, bool on, bool trusted = false)
     {
         if (FeatureRegistry.Find(kind) == null) return;
         Settings.Enabled.Remove(kind);
         if (on) Settings.Enabled.Add(kind);
         ArrangeNote = null;
-        if (on) { _undo = null; Show(kind); } else Hide(kind);
+        if (on) { _undo = null; Show(kind, trusted: trusted); } else Hide(kind);
         Settings.Save();        // after Show, which picks a new widget's place
         AppHost.Notify(AppHost.AnyVisible);
         UpdateVisibility();
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The originals as they were: as big, and to the pixel where the first BlockDeck put them. The day across the top of the
+    /// main screen, the numbers in the corner of the other one and the month at its bottom. Widgets in the way move to the
+    /// closest free spot.
+    /// </summary>
+    public void SetTextLook(bool on)
+    {
+        if (!on) { foreach (var kind in AppSettings.TextKinds.Where(IsOn)) SetOn(kind, false); return; }
+        ClosePeek();
+        foreach (var kind in AppSettings.TextKinds.Where(IsOn)) SetOn(kind, false);
+        var screens = Screens();
+        var scale = SystemParameters.VirtualScreenWidth > 0 ? Forms.SystemInformation.VirtualScreen.Width / SystemParameters.VirtualScreenWidth : 1;
+        var places = OriginalPlaces.Of(screens, Forms.Screen.PrimaryScreen is { } p ? p.Bounds.Height / scale : screens[0].Height);
+        var frames = places.Values.Select(f => f.Frame).ToList();
+        var grids = screens.Select(s => new DesktopGrid(s)).ToList();
+        var pushed = _windows.Values.Where(o => frames.Any(f => f.Meets(o.Frame))).OrderByDescending(o => o.Span.Area).ToList();
+        var placed = _windows.Values.Except(pushed).Select(o => o.Frame).Concat(frames).ToList();
+        var moves = new List<(GlassWindow, Point)>();
+        foreach (var o in pushed)
+        {
+            var at = ScreenOf(o.Frame, screens);
+            foreach (var i in Enumerable.Range(0, grids.Count).OrderBy(i => i == at ? 0 : 1))
+            {
+                if (grids[i].Nearest(o.Frame, o.Span, grids[i].TakenBy(placed)) is not { } cell) continue;
+                var spot = grids[i].Frame(cell, o.Span);
+                placed.Add(spot);
+                moves.Add((o, new Point(spot.X, spot.Y)));
+                break;
+            }
+        }
+        Glide(moves, 0);
+        foreach (var (kind, (frame, span)) in places)
+        {
+            Keep(kind, span);
+            Settings.Positions[PlaceKey(kind)] = [frame.X, frame.Y];
+            SetOn(kind, true, trusted: true);
+        }
+        foreach (var kind in AppSettings.TextKinds.Where(k => !IsOn(k))) SetOn(kind, true);
+        if (moves.Count == pushed.Count) return;
+        ArrangeNote = "Your screens are full, so an original is on top of another widget. Turn one off or make it smaller.";
         Changed?.Invoke();
     }
 
@@ -114,13 +192,16 @@ internal sealed class WidgetManager : IDisposable
 
     /// <summary>Where a widget was put, if that's on a monitor that's here now.</summary>
     private Box? Saved(string kind) =>
-        Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && new Box(p[0], p[1], SpanOf(kind).X, SpanOf(kind).Y) is var f && OnScreen(f) ? f : null;
+        Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && new Box(p[0], p[1], SpanOf(kind).X, SpanOf(kind).Y) is var f && OnScreen(f) && !Sticks(kind, f) ? f : null;
+
+    /// <summary>An original that was small when its place was saved can be mostly off the screen at its full size.</summary>
+    private static bool Sticks(string kind, Box f) => WidgetCatalog.Find(kind) is { Full: not null } && Screens().Sum(s => s.Overlap(f)) < f.Width * f.Height * 0.75;
 
     /// <summary>`trusted` is for widgets that were all there together, so an overlap is one the person made.</summary>
     private void Show(string kind, Point? near = null, bool trusted = false)
     {
         if (_windows.ContainsKey(kind) || FeatureRegistry.Find(kind) is not { } feature) return;
-        var w = new GlassWindow(feature, Settings.IsSimple(kind), Settings.Tint, SpanOf(kind));
+        var w = new GlassWindow(feature, Settings.IsSimple(kind), Settings.Shade, SpanOf(kind));
         var saved = Saved(kind);
         // One that was off may have lost its place to another.
         var lost = !trusted && saved is { } old && _windows.Values.Any(o => o.Frame.Meets(old));
@@ -134,14 +215,16 @@ internal sealed class WidgetManager : IDisposable
         _windows[kind] = w;
         feature.Shared.Start();
         w.Show();
+        w.Glaze(_drawn);
         FollowDesktop();
+        ShareGlass();
         if (near == null && (lost || !Settings.Positions.ContainsKey(PlaceKey(kind)))) Remember(w);
     }
 
     private void Hide(string kind)
     {
         ClosePeek();
-        if (_windows.Remove(kind, out var w)) w.Close();
+        if (_windows.Remove(kind, out var w)) { w.Close(); ShareGlass(); }
     }
 
     /// <summary>True while the app window shows live previews, so their data keeps coming even with no widget in view.</summary>
@@ -152,10 +235,11 @@ internal sealed class WidgetManager : IDisposable
     /// <summary>Not a change the pages need to hear about: they'd replace the slider being used.</summary>
     public void SetTint(double tint)
     {
-        if (tint == Settings.Tint) return;
-        Settings.Tint = tint;
+        if (tint == Settings.Shade) return;
+        Settings.Shade = tint;
         Settings.Save();
         foreach (var w in _windows.Values) w.SetTint(tint);
+        ShareGlass();
     }
 
     public void SetSimpleLook(bool simple)
@@ -199,7 +283,16 @@ internal sealed class WidgetManager : IDisposable
     // ---- Size
 
     /// <summary>A widget's size in the look it has now.</summary>
-    public Span SpanOf(string kind) => WidgetSizes.Read(WidgetCatalog.Find(kind)!, Settings.IsSimple(kind), Settings.Sizes.GetValueOrDefault(PlaceKey(kind)));
+    public Span SpanOf(string kind) => Held(WidgetCatalog.Find(kind)!, WidgetSizes.Read(WidgetCatalog.Find(kind)!, Settings.IsSimple(kind), Settings.Sizes.GetValueOrDefault(PlaceKey(kind))));
+
+    /// <summary>An original at full size is bigger than some screens: then the biggest size that one of them holds.</summary>
+    private static Span Held(WidgetSpec spec, Span span)
+    {
+        if (spec.Full == null) return span;
+        var grids = Screens().Select(s => new DesktopGrid(s)).ToList();
+        var sizes = WidgetSizes.For(spec).Select(s => s.Span).ToList();
+        return grids.Any(g => g.Holds(span)) ? span : sizes.LastOrDefault(s => s.Area < span.Area && grids.Any(g => g.Holds(s)), sizes[0]);
+    }
 
     private void Keep(string kind, Span span)
     {
@@ -231,7 +324,7 @@ internal sealed class WidgetManager : IDisposable
                 Glide(moves, 0.25);
                 break;
             }
-            var smaller = WidgetSizes.For(w.Feature.Spec, w.Simple).Select(s => s.Span).Where(s => s.Area < span.Area && s.Area > old.Area).OrderByDescending(s => s.Area).Cast<Span?>().FirstOrDefault();
+            var smaller = WidgetSizes.For(w.Feature.Spec).Select(s => s.Span).Where(s => s.Area < span.Area && s.Area > old.Area).OrderByDescending(s => s.Area).Cast<Span?>().FirstOrDefault();
             if (smaller is not { } next) { w.SetSpan(old); span = old; break; }
             span = next;
         }
@@ -280,7 +373,7 @@ internal sealed class WidgetManager : IDisposable
     {
         ClosePeek();
         ArrangeNote = null;
-        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Feature.Spec, p.Value.Simple, p.Value.Span, up) ?? p.Value.Span : WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple));
+        var spans = _windows.ToDictionary(p => p.Key, p => bigger is { } up ? WidgetSizes.Next(p.Value.Feature.Spec, p.Value.Span, up) ?? p.Value.Span : Held(p.Value.Feature.Spec, WidgetSizes.Usual(p.Value.Feature.Spec, p.Value.Simple)));
         var held = 0;
         Dictionary<string, (int, Box Frame)> targets;
         while (true)
@@ -297,7 +390,7 @@ internal sealed class WidgetManager : IDisposable
         if (held > 0) ArrangeNote = $"{(held == 1 ? "1 widget" : $"{held} widgets")} stayed the same size, because your screens are full.";
         _undo = null;
         foreach (var (kind, w) in _windows) { w.SetSpan(spans[kind]); Keep(kind, spans[kind]); }
-        if (bigger == null) foreach (var k in Settings.Sizes.Keys.Where(k => k.StartsWith("simple.", StringComparison.Ordinal) == Settings.SimpleLook).ToList()) Settings.Sizes.Remove(k);
+        if (bigger == null) foreach (var k in Settings.Sizes.Keys.Where(k => k.StartsWith("simple.", StringComparison.Ordinal) == Settings.SimpleLook && !_windows.Keys.Any(w => PlaceKey(w) == k)).ToList()) Settings.Sizes.Remove(k);
         Glide(targets.Select(t => (_windows[t.Key], new Point(t.Value.Frame.X, t.Value.Frame.Y))).ToList(), 0.35);
         Changed?.Invoke();
     }
@@ -482,7 +575,7 @@ internal sealed class WidgetManager : IDisposable
         ClosePeek();
         if (same) { _peekOf = null; return; }
         var spec = anchor.Feature.Spec;
-        var glass = new GlassPanel(spec.Columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, false, Math.Max(Settings.Tint, 0.75), bare: spec.Fluid);
+        var glass = new GlassPanel(spec.Columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, false, Math.Max(Settings.Shade, 0.75), bare: spec.Edgeless, clear: spec.Bare);
         glass.Show(anchor.Feature.Detailed(false));
         var w = new Window
         {
@@ -517,11 +610,11 @@ internal sealed class WidgetManager : IDisposable
 
     // ---- The right-click menu
 
-    /// <summary>"Size  S M L XL", with the one it has lit up.</summary>
+    /// <summary>"Size  S M L", with the one it has lit up.</summary>
     public static StackPanel SizeChips(WidgetSpec spec, bool simple, Span now, Action<Span> pick) =>
-        W.Line(5, [.. WidgetSizes.For(spec, simple).Where(s => s.Name != null).Select(s =>
+        W.Line(5, [.. WidgetSizes.For(spec).Select(s =>
         {
-            var chip = W.Chip(s.Name!, () => pick(s.Span), prominent: s.Span == now, tip: WidgetSizes.Title(s.Name!));
+            var chip = W.Chip(s.Name, () => pick(s.Span), prominent: s.Span == now, tip: WidgetSizes.Title(s.Name));
             (chip.Height, chip.MinWidth, chip.HorizontalContentAlignment) = (22, 32, HorizontalAlignment.Center);
             return chip;
         })]);
@@ -537,7 +630,7 @@ internal sealed class WidgetManager : IDisposable
         if (w.Feature.Options != null) { Add($"{w.Feature.Spec.Title} options…", () => OptionsWindow.Show(w.Feature)); items.Add(new Separator()); }
         items.Add(new MenuItem { Header = SizeRow(w), StaysOpenOnClick = true, Focusable = false });
         items.Add(new Separator());
-        Add(w.Simple ? "Show details" : "Make this one simple", () => SetSimple(kind, !w.Simple));
+        if (w.Feature.Spec is { Bare: false, OneLook: false }) Add(w.Simple ? "Show details" : "Make this one simple", () => SetSimple(kind, !w.Simple));
         Add(Settings.SimpleLook ? "Detailed look for all" : "Simple look for all", () => SetSimpleLook(!Settings.SimpleLook));
         items.Add(new Separator());
         Add("Clean Up", () => Arrange(Arrangement.Nearest));

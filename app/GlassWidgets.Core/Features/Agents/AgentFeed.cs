@@ -7,11 +7,15 @@ public abstract class AgentFeedStore : WidgetStore
     protected AgentFeedStore(bool sample, string kind) : base(sample, kind)
     {
         if (!sample) return;
-        Sessions = AgentSamples.Sessions(DateTime.UtcNow);
+        Sessions = Ordered(AgentSamples.Sessions(DateTime.UtcNow));
         Loaded = true;
     }
 
     public IReadOnlyList<AgentSession> Sessions { get; protected set; } = [];
+    /// <summary>In the order the real ones come in.</summary>
+    protected static IReadOnlyList<AgentSession> Ordered(IEnumerable<AgentSession> all) => [.. all.OrderBy(s => s.State)];
+    /// <summary>A made-up session by its id.</summary>
+    protected AgentSession Sample(string id) => Sessions.First(s => s.Id == id);
     /// <summary>False until the first look at this PC's sessions is in, so "none" is never shown too early.</summary>
     public bool Loaded { get; private set; }
     /// <summary>Windows didn't say what's running, so nothing here is known to be true now.</summary>
@@ -87,6 +91,17 @@ internal static class AgentSamples
             {
                 Id = "c", Tool = AgentTool.Claude, Folder = @"C:\Code\docs-site", State = AgentState.Idle, LastActivity = Ago(1500), Model = "claude-sonnet-5-6", ContextTokens = 210_000,
                 LastRequest = Ago(1500), CacheLife = TimeSpan.FromHours(1), LastMessage = "All 14 pages build now, and the search index is back.", TurnStarted = Ago(2100), TurnOutput = 9_800,
+            },
+            new()
+            {
+                Id = "d", Tool = AgentTool.Claude, Folder = @"C:\Code\mobile-app", State = AgentState.Working, LastActivity = Ago(9), Model = "claude-opus-5-6", Title = "Push notifications",
+                ContextTokens = 188_000, LastRequest = Ago(20), CacheLife = TimeSpan.FromHours(1), Action = "Running the tests", TurnStarted = Ago(1320), TurnOutput = 31_200,
+                Steps = [new("Ask for permission", AgentStepState.Done), new("Register the device", AgentStepState.Done), new("Show the alert", AgentStepState.Done), new("Test on a slow network", AgentStepState.Doing), new("Update the help page", AgentStepState.Pending)],
+            },
+            new()
+            {
+                Id = "e", Tool = AgentTool.Claude, Folder = @"C:\Code\design-system", State = AgentState.Idle, LastActivity = Ago(2640), Model = "claude-sonnet-5-6", ContextTokens = 74_000,
+                LastRequest = Ago(2640), CacheLife = TimeSpan.FromHours(1), LastMessage = "The new button sizes are in, with a page that shows all of them.", TurnStarted = Ago(3000), TurnOutput = 5_200,
             },
         ];
     }

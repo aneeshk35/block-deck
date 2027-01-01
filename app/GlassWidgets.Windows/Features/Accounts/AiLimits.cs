@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using GlassWidgets.Features.Accounts;
+using GlassWidgets.Windows.Features.Agents;
 
 namespace GlassWidgets.Windows.Features.Accounts;
 
@@ -69,21 +70,158 @@ internal sealed class AiLimitsView(AiLimitsStore store) : FeatureView<AiLimitsSt
     /// <summary>Keeps reset times and passed windows right between checks.</summary>
     protected override TimeSpan? Tick => TimeSpan.FromSeconds(60);
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Medium);
+
+    protected override UIElement Build(Room room)
     {
         var now = DateTime.UtcNow;
-        var header = W.Header("aiLimits");
-        if (Store.Shown.Count == 0) return W.Frame(header, W.Hint("No services shown. Choose them in Accounts.", "Open Accounts", OpenAccounts));
-        var all = new Grid();
-        all.Children.Add(W.Stack(7, [.. Store.Shown.Select(s => Row(s, Store.Line(s, now), now))]));
-        if (Store.Message is { } message)
-            all.Children.Add(new Border
-            {
-                Child = Ui.Text(message, 10.5, Ui.Alert), Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(210, 0, 0, 0)), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 3),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            });
-        return W.Frame(header, all);
+        var again = room == Room.Large && Store.Shown.Any(s => Store.Account(s).State == AiAccountState.SignedIn) ? W.IconButton("refresh", "Check again now", () => Store.CheckNow()) : null;
+        var header = W.Header("aiLimits", again);
+        if (Store.Shown.Count == 0) return Shapes.Frame(room, header, Shapes.Nothing(room, "gauge", "No services shown", room == Room.Small ? null : "Choose them in Accounts.", "Open Accounts", OpenAccounts));
+        // Only there for a few seconds, so it may take the place of the numbers.
+        if (Store.Message is { } message) return Shapes.Frame(room, header, Shapes.Nothing(room, "warning", "That didn't work", message));
+        return Shapes.Frame(room, header, room switch { Room.Small => Small(now), Room.Medium => Medium(now), _ => Large(now) });
     }
+
+    // ---- Small: the limit that's closest
+
+    private FrameworkElement Small(DateTime now)
+    {
+        var all = Store.Shown.Select(s => (Site: s, Window: Usage.Tightest(Store.Numbers(s, now).Windows, now))).Where(x => x.Window != null).ToList();
+        if (all.Count == 0)
+        {
+            var site = Store.Shown.FirstOrDefault(s => Store.Line(s, now).SignIn, Store.Shown[0]);
+            var line = Store.Line(site, now);
+            return line.SignIn ? Shapes.Nothing(Room.Small, "gauge", "See what's left", "Sign in to an AI service.", "Open Accounts", OpenAccounts) : Shapes.Nothing(Room.Small, "gauge", line.Text.TrimEnd('…'), site.Title());
+        }
+        var (top, w) = all.MaxBy(x => x.Window!.Fraction(now));
+        var used = w!.Fraction(now) ?? 0;
+        var low = used >= 0.85;
+        var bar = W.MeterBar(used, 5, low ? Ui.Alert : null);
+        bar.Margin = new Thickness(0, 9, 0, 1);
+        var words = Shapes.AtBottom(2, Shapes.Figure($"{Math.Round(used * 100, MidpointRounding.AwayFromZero):0}", 44, "%", low ? Ui.Alert : null), W.Strong($"{top.Title()} {Called(w)}"), Ui.Text(Until(top, w, now), 11, Ui.Secondary));
+        words.Children.Add(bar);
+        words.Background = System.Windows.Media.Brushes.Transparent;
+        words.ToolTip = Tip(top, now);
+        return words;
+    }
+
+    /// <summary>"session", "Codex weekly": a window's name after the service's.</summary>
+    private static string Called(UsageWindow w) => w.Label.StartsWith("Codex", StringComparison.Ordinal) ? w.Label[5..].Trim() : char.ToLowerInvariant(w.Label[0]) + w.Label[1..];
+
+    /// <summary>What matters next: when it's free again, how much is left, or how old the number is.</summary>
+    private string Until(AiSite site, UsageWindow w, DateTime now)
+    {
+        if (w.HasReset(now)) return "just reset";
+        if (Store.Numbers(site, now).At is { } at && now - at >= Usage.Old) return $"{DateText.Short(at, now)} ago";
+        if (w is { Used: null, Remaining: { } left, Total: { } all }) return $"{left} of {all} left";
+        return w.ResetsAt is { } r ? $"resets {Usage.Time(r, now)}" : "used";
+    }
+
+    // ---- Medium: a line for each service, or more about one or two
+
+    private FrameworkElement Medium(DateTime now)
+    {
+        var all = Store.Shown.Select(s => (Site: s, Store.Numbers(s, now).Windows)).ToList();
+        if (all.Count <= 2 && all.All(a => a.Windows.Count is > 0 and <= 2)) return all.Count == 1 ? Block(all[0].Site, all[0].Windows, 2, true, now) : W.Columns(24, [.. all.Select(a => (UIElement)Rings(a.Site, a.Windows, 60, now))]);
+        return W.Stack(8, [.. Store.Shown.Select(s => Row(s, Store.Line(s, now), now))]);
+    }
+
+    // ---- Large: every window of every service
+
+    private FrameworkElement Large(DateTime now)
+    {
+        var all = Store.Shown.Select(s => (Site: s, Store.Numbers(s, now).Windows)).ToList();
+        if (all.Count <= 2 && all.All(a => a.Windows.Count is > 0 and <= 3)) return Rings([.. all.Select(a => (a.Site, a.Windows))], now);
+        const double head = 20, tall = 27, slim = 17;
+        // As many windows of each as fit, the ones closest to their limit first.
+        var room = Shapes.Tall - all.Count * head - (all.Count - 1) * 15;
+        var most = Math.Max(1, all.Max(a => a.Windows.Count));
+        double Need(int n, double row) => all.Sum(a => a.Windows.Count == 0 ? 16 : Math.Min(n, a.Windows.Count) * row);
+        while (most > 1 && Need(most, slim) > room) most--;
+        var roomy = Need(most, tall) <= room;
+        var blocks = all.Select(a => (UIElement)Block(a.Site, a.Windows, most, roomy, now)).ToList();
+        for (var i = 1; i < blocks.Count; i += 2) blocks.Insert(i, Shapes.Rule());
+        // Evenly down the whole widget.
+        var free = Shapes.Tall - all.Count * head - Need(most, roomy ? tall : slim) - (all.Count - 1);
+        return W.Stack(Math.Clamp(free / Math.Max(1, blocks.Count - 1), 7, 16), [.. blocks]);
+    }
+
+    private StackPanel Block(AiSite site, IReadOnlyList<UsageWindow> windows, int most, bool roomy, DateTime now)
+    {
+        var line = Store.Line(site, now);
+        var title = Ui.Text(site.Title(), 13, windows.Count > 0 ? Ui.Primary : Ui.Secondary, FontWeights.SemiBold);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var head = W.Split(title, windows.Count > 0 ? W.Quiet(About(site, now)) : line.SignIn ? SignIn(site, line.Text) : W.Quiet(line.Text));
+        head.Height = 20;
+        var shown = windows.Count <= most ? windows : [.. windows.OrderByDescending(w => w.Fraction(now)).Take(most)];
+        var rows = shown.Select(FrameworkElement (w) =>
+        {
+            var used = w.Fraction(now) ?? 0;
+            var bar = W.MeterBar(used, 4, used >= 0.85 ? Ui.Alert : null);
+            var end = W.Quiet(Usage.Describe(w, now));
+            if (used >= 0.85) end.Foreground = Ui.Alert;
+            var name = W.Quiet(w.Label);
+            if (roomy)
+            {
+                var words = W.Split(name, end);
+                words.Height = 16;
+                return new StackPanel { Height = 27, Children = { words, new Border { Height = 7, Child = bar } } };
+            }
+            var g = new Grid { Height = 17 };
+            foreach (var c in new[] { new GridLength(92), new GridLength(1, GridUnitType.Star), new GridLength(134) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = c });
+            (name.VerticalAlignment, end.VerticalAlignment, end.HorizontalAlignment) = (VerticalAlignment.Center, VerticalAlignment.Center, HorizontalAlignment.Right);
+            Grid.SetColumn(bar, 1);
+            Grid.SetColumn(end, 2);
+            g.Children.Add(name);
+            g.Children.Add(bar);
+            g.Children.Add(end);
+            return g;
+        });
+        // What it would show, or where to find out why it doesn't.
+        if (windows.Count == 0) rows = [new Border { Height = 16, Child = W.Quiet(Store.Account(site) is { State: AiAccountState.SignedIn, Problem: not null } ? "The Accounts page says what to do." : site.Summary()) }];
+        var all = W.Stack(0, [head, .. rows]);
+        all.Background = System.Windows.Media.Brushes.Transparent;
+        if (Tip(site, now) is { } tip) all.ToolTip = tip;
+        AutomationProperties.SetName(all, $"{site.Title()}, {line.Text}");
+        return all;
+    }
+
+    /// <summary>One or two services have room for a ring for each window.</summary>
+    private FrameworkElement Rings(List<(AiSite Site, IReadOnlyList<UsageWindow> Windows)> all, DateTime now)
+    {
+        if (all.Count == 1) return Rings(all[0].Site, all[0].Windows, all[0].Windows.Count <= 2 ? 136 : 92, now);
+        return W.Stack(12, Rings(all[0].Site, all[0].Windows, 70, now), Shapes.Rule(), Rings(all[1].Site, all[1].Windows, 70, now));
+    }
+
+    private StackPanel Rings(AiSite site, IReadOnlyList<UsageWindow> windows, double size, DateTime now)
+    {
+        var (big, little) = (size > 90, size < 70);
+        var title = W.Split(Ui.Text(site.Title(), big ? 17 : 13, null, FontWeights.SemiBold), little ? null : W.Quiet(About(site, now)));
+        var rings = W.Columns(big ? 12 : 6, [.. windows.Select(w =>
+        {
+            var used = w.Fraction(now) ?? 0;
+            var name = little ? W.Quiet(w.Label) : W.Strong(w.Label);
+            var s = W.Stack(1, Shapes.Ring(used, size, size > 100 ? 10 : big ? 7 : little ? 5 : 6, Shapes.Figure(Format.Percent(used), Math.Round(size * 0.25)), used >= 0.85), name, little ? null : W.Quiet(Until(site, w, now)));
+            name.Margin = new Thickness(0, big ? 12 : 4, 0, 0);
+            foreach (FrameworkElement c in s.Children) c.HorizontalAlignment = HorizontalAlignment.Center;
+            return (UIElement)s;
+        })]);
+        var all = W.Stack(big ? 36 : little ? 5 : 8, title, rings);
+        all.Background = System.Windows.Media.Brushes.Transparent;
+        all.ToolTip = Tip(site, now);
+        return all;
+    }
+
+    /// <summary>"Max plan · 2m ago"</summary>
+    private string About(AiSite site, DateTime now)
+    {
+        var (_, at, codex) = Store.Numbers(site, now);
+        var age = at is { } t ? DateText.Short(t, now) : "now";
+        return $"{(codex ? "From this PC" : Store.Account(site).Plan ?? "Checked")} · {(age == "now" ? "just now" : age + " ago")}";
+    }
+
+    private Button SignIn(AiSite site, string text) => W.Chip(text, () => { if (Store.Available) _ = Store.SignIn(site); else OpenAccounts(); }, tip: $"{text} to {site.Title()}");
 
     internal static void OpenAccounts() => App.ShowMain("accounts");
 
@@ -101,7 +239,7 @@ internal sealed class AiLimitsView(AiLimitsStore store) : FeatureView<AiLimitsSt
             g.Children.Add(bar);
         }
         FrameworkElement end;
-        if (line.SignIn) end = W.Chip(line.Text, () => { if (Store.Available) _ = Store.SignIn(site); else OpenAccounts(); }, tip: $"{line.Text} to {site.Title()}");
+        if (line.SignIn) end = SignIn(site, line.Text);
         else
         {
             var words = Ui.Text(line.Text, 10.5, line.Tone switch { LineTone.Strong => Ui.Primary, LineTone.Normal => Ui.Secondary, _ => Ui.Tertiary }, FontWeights.Medium);
@@ -112,12 +250,17 @@ internal sealed class AiLimitsView(AiLimitsStore store) : FeatureView<AiLimitsSt
         end.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(end, 2);
         g.Children.Add(end);
-        var (windows, at, codex) = Store.Numbers(site, now);
-        var tip = windows.Count > 0 ? string.Join("\n", windows.Select(w => $"{w.Label}: {Usage.Describe(w, now)}").Append(Checked(at, codex, now)))
-            : AiLimitsStore.LongProblem(site, Store.Account(site).State == AiAccountState.SignedIn ? Store.Account(site).Problem : null);
-        if (tip != null) g.ToolTip = tip;
+        if (Tip(site, now) is { } tip) g.ToolTip = tip;
         AutomationProperties.SetName(g, $"{site.Title()}, {line.Text}");
         return g;
+    }
+
+    /// <summary>Every window in words, or what went wrong.</summary>
+    private string? Tip(AiSite site, DateTime now)
+    {
+        var (windows, at, codex) = Store.Numbers(site, now);
+        return windows.Count > 0 ? string.Join("\n", windows.Select(w => $"{w.Label}: {Usage.Describe(w, now)}").Append(Checked(at, codex, now)))
+            : AiLimitsStore.LongProblem(site, Store.Account(site).State == AiAccountState.SignedIn ? Store.Account(site).Problem : null);
     }
 
     /// <summary>"Checked 3m ago", or where else the numbers are from.</summary>

@@ -25,8 +25,11 @@ public sealed class PromptShelfStore : WidgetStore
         ShowFound = Load("showFound", true);
         if (!sample) return;
         Looked = true;
-        Own = [new("1", "Explain like I'm new", "Explain this file to someone new to the project."), new("2", "Careful review", "Review the change for bugs only. No style notes.")];
-        Found = [new("c:deploy", Kind.Command, "/deploy", "Build, test and ship to staging", "/deploy "), new("s:release-notes", Kind.Skill, "/release-notes", "Write notes from merged work", "/release-notes ")];
+        Own = [new("1", "Explain like I'm new", "Explain this file to someone new to the project."), new("2", "Careful review", "Review the change for bugs only. No style notes."),
+            new("3", "Plan first", "Write a short plan and wait for my OK before you change anything.")];
+        Entry Make(string id, Kind kind, string name, string detail) => new(id, kind, name, detail, name + " ");
+        Found = [Make("c:deploy", Kind.Command, "/deploy", "Build, test and ship to staging"), Make("c:fix-tests", Kind.Command, "/fix-tests", "Run the tests and fix what fails"), Make("s:release-notes", Kind.Skill, "/release-notes", "Write notes from merged work"),
+            Make("s:screenshots", Kind.Skill, "/screenshots", "Picture every page before and after"), Make("s:tidy", Kind.Skill, "/tidy", "Remove code nothing uses any more"), Make("x:api-docs", Kind.CodexSkill, "$api-docs", "Document each endpoint with an example")];
         Pinned = ["own:2"];
     }
 

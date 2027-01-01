@@ -1,0 +1,10 @@
+{
+ "name": "Ember Coast",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "218,166,137",
+ "rain": false,
+ "order": 48,
+ "credit": "Made for BlockDeck. Every block and texture is drawn by code; no game files."
+}

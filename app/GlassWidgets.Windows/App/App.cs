@@ -20,7 +20,7 @@ internal static class Program
         // Checks and drawings on made-up data, in a folder of their own. None of them needs the running copy to quit.
         if (args.Length > 0 && Offscreen.Handles(args)) return Offscreen.Run(args);
 
-        // What shortcuts, the dock and Rainmeter ask for.
+        // What shortcuts and other programs ask for.
         if (Looks.Commands.Handles(args)) return Looks.Commands.Run(args);
 
         // One copy per user: a second launch asks the first one to show its window.
@@ -202,7 +202,7 @@ internal sealed class App : System.Windows.Application
         }
         Look();
         _looks = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _looks.Tick += (_, _) => Look();
+        _looks.Tick += (_, _) => { Look(); Photos.Daily(); };
         _looks.Start();
     }
 

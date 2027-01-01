@@ -2,15 +2,16 @@
 
 # BlockDeck
 
-Living wallpapers, 63 desktop widgets and one button that hides every window. For Windows 10 and 11.
+Living wallpapers, 66 desktop widgets and one button that hides every window. For Windows 10 and 11.
 
 ![A desktop with the Aurora Village look and widgets on it](docs/pictures/desktop.jpg)
 
 *Drawn from a look and widgets with made-up data, not a screenshot.*
 
-- **Looks.** 26 wallpapers across all your screens. 16 of them move: fog pours through valleys, a black hole bends the
-  stars, traffic flies through a city in the rain. The rest are still photos.
-- **Rain on glass.** One switch puts raindrops on any of them.
+- **Looks.** 77 wallpapers across all your screens, and all of them move: leaves sway, lakes ripple, fog pours through
+  valleys, a black hole bends the stars, traffic flies through a city in the rain.
+- **Rain on glass.** Every look has its own switch for raindrops.
+- **Photos from Unsplash.** Search free photos in the app and click one to make it a look.
 - **Widgets.** Weather, music, calendar, tasks, batteries and clipboard history, plus a large set for people who write code
   or work with AI. Drag them to the size you want.
 - **Hide all.** Ctrl+Alt+B clears the desk and brings everything back.
@@ -19,7 +20,7 @@ Living wallpapers, 63 desktop widgets and one button that hides every window. Fo
 
 You need 64-bit Windows 11, or Windows 10 version 2004 or later. You don't need to install .NET or anything else.
 
-1. Download a zip from [Releases](https://github.com/aneeshk35/block-deck/releases): the full one (about 700 MB, every
+1. Download a zip from [Releases](https://github.com/aneeshk35/block-deck/releases): the full one (about 920 MB, every
    look) or the lite one (about 190 MB, six looks).
 2. Unzip it and put the `BlockDeck` folder somewhere you can write to, such as `C:\Users\<you>\BlockDeck`. Not in Program
    Files, because BlockDeck keeps its looks and settings next to itself.
@@ -35,27 +36,42 @@ menu. General > Start with Windows brings your look and widgets back after a res
 
 ## Looks
 
-![The twelve looks made for BlockDeck](docs/pictures/looks.jpg)
+![Twelve of the looks made for BlockDeck](docs/pictures/looks.jpg)
 
-Click a picture to put it on. It spreads over all your screens. Previous and Next go through the looks and skip the still
-pictures. Moving looks pause while windows cover your screens or a full-screen game runs.
+Click a picture to put it on. It spreads over all your screens. Previous and Next go through the looks and skip still
+pictures you added yourself. Moving looks pause while windows cover your screens or a full-screen game runs.
 
-These four move too, and are made from real photos:
+These four are made from real photos, cut into layers:
 
 | Misty Peaks | Autumn Valley | Stormy Lake | Neon City Rain |
 | --- | --- | --- | --- |
 | ![Misty Peaks](looks/misty-peaks/thumb.jpg) | ![Autumn Valley](looks/autumn-valley/thumb.jpg) | ![Stormy Lake](looks/stormy-lake/thumb.jpg) | ![Neon City Rain](looks/neon-city/thumb.jpg) |
 
+And there are 29 from photos on Unsplash, such as these:
+
+| Red Forest | Shinjuku Rain | Emerald Lake | Milky Way |
+| --- | --- | --- | --- |
+| ![Red Forest](looks/red-forest/thumb.jpg) | ![Shinjuku Rain](looks/shinjuku-rain/thumb.jpg) | ![Emerald Lake](looks/emerald-lake/thumb.jpg) | ![Milky Way](looks/milky-way/thumb.jpg) |
+
 Photos by Jörg Braukmann, Rbrechko, Isiwal (CC BY-SA 4.0) and David Zhang (CC BY-SA 2.0), changed. Every photo, its author
 and its licence are in [CREDITS.md](CREDITS.md).
 
-**Rain.** The "Rain on glass" switch works for whichever look is on, also your own pictures.
+**Rain.** The drop in the corner of each picture turns rain on or off for that look, also your own pictures, without switching
+to it. "Rain on glass" does it for the look that is on, "Rain on all" and "Rain off on all" for every one. Only "My old
+setup" never has rain.
 
 ![Neon Rain with rain on the glass](docs/pictures/rain.jpg)
 
 **Your own.** "Add a picture or video" takes jpg, png, webp, bmp, tiff, mp4, m4v, mov and wmv. Use one at least as large as
 all your screens together for full sharpness. It is copied into BlockDeck's `themes` folder; to remove it, choose "Open the
 looks folder" and delete its folder.
+
+**Photos from Unsplash.** Looks > Find a photo on Unsplash. The first time you need a free Access Key of your own, which you
+make at [unsplash.com/developers](https://unsplash.com/developers); BlockDeck keeps it encrypted on your PC. Then search or
+pick a topic and click a photo. It comes in the size of your whole desktop and becomes a look, with the photographer's name.
+"Surprise me" picks one for you, and "New photo every day" (off at first) brings another each day in the place of yesterday's,
+unless you keep that one. A new key allows 50 requests an hour: each search, page or chosen photo is one, a surprise is two.
+The photos have the [Unsplash License](https://unsplash.com/license).
 
 **Your old wallpaper.** "Back to my old setup" on the Looks page restores what you had.
 
@@ -66,7 +82,10 @@ looks folder" and delete its folder.
 Turn them on in the Widgets page or from the icon by the clock.
 
 - **Move** one by dragging it.
-- **Resize** it by dragging its bottom right corner, or right-click it and pick S, M, L or XL.
+- **Resize** it by dragging its bottom right corner, or right-click it and pick S, M or L.
+- **BlockDeck originals** are at the top of the page: the day in huge letters, your PC's numbers as lines of text and a block
+  calendar, straight on the wallpaper. "Turn all on" puts all three where the first BlockDeck had them. Right-click one for
+  pixel or clean lettering and its color.
 - **All at once:** Appearance has Smaller and Bigger for every widget, a simple look, Clean Up to put them in order, and a
   lock for their positions.
 
@@ -101,13 +120,18 @@ BlockDeck.exe --toggle
 ## Memory
 
 Measured on one PC: about 120 MB for the app with eight widgets, and about 210 MB more for the
-program that draws a moving look. Yours will differ with the size of your screens, the look and the widgets.
+program that draws a moving look. The Lantern Room widget adds about 150 MB while music plays and its room can be seen, and
+nothing once it's put away. Yours will differ with the size of your screens, the look and the widgets.
 
 ## Privacy
 
-BlockDeck has no account, no ads and no tracking, and the looks, rain and Hide all work without the internet. Some widgets
+BlockDeck has no account, no ads and no tracking, and the looks, rain and Hide all work without the internet. Only the
+Unsplash page goes online, after you gave it a key: what you search for and which photo you take go to Unsplash, and with "New
+photo every day" it asks for one each day. Some widgets
 go online for what they show, such as the weather or the status of a service, and only while you have them on. What each one
 contacts is listed in the [Glass Widgets privacy page](https://github.com/aneeshk35/glass-widgets/blob/main/docs/PRIVACY-WINDOWS.md).
+The Lantern Room isn't on that page: for the words on its wall it sends the title, artist, album and length of the song to
+[LRCLIB](https://lrclib.net/). Its options turn that off.
 BlockDeck's status file holds the names of your looks and where BlockDeck is. It stays on your PC.
 
 ## Update it
@@ -122,7 +146,8 @@ BlockDeck's status file holds the names of your looks and where BlockDeck is. It
 2. General > switch off Start with Windows, then Quit.
 3. Delete the BlockDeck folder.
 
-Left over are `%LOCALAPPDATA%\BlockDeck` (the status file) and `%LOCALAPPDATA%\GlassWidgets` (widget settings, which the
+Left over are `%LOCALAPPDATA%\BlockDeck` (the status file and your choices for
+Unsplash) and `%LOCALAPPDATA%\GlassWidgets` (widget settings, which the
 Glass Widgets app uses too). Delete them if you don't need them.
 
 ## Building it yourself

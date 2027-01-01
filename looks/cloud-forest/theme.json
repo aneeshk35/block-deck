@@ -1,0 +1,16 @@
+{
+ "name": "Cloud Forest",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "214,214,203",
+ "rain": true,
+ "order": 66,
+ "photo": {
+  "title": "Cloud Forest (Unsplash)",
+  "artist": "Kyle Glenn",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/SrASYZZpyjw"
+ },
+ "credit": "Photo by Kyle Glenn on Unsplash, https://unsplash.com/photos/SrASYZZpyjw Cropped, sharpened and made to move."
+}

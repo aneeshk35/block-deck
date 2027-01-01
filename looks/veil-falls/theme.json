@@ -1,0 +1,16 @@
+{
+ "name": "Veil Falls",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "185,215,141",
+ "rain": true,
+ "order": 76,
+ "photo": {
+  "title": "Veil Falls (Unsplash)",
+  "artist": "Agto Nugroho",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/9jL9pgsPhNQ"
+ },
+ "credit": "Photo by Agto Nugroho on Unsplash, https://unsplash.com/photos/9jL9pgsPhNQ Cropped, sharpened and made to move."
+}

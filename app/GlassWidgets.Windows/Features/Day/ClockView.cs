@@ -99,76 +99,117 @@ internal sealed class ClockFace : FrameworkElement
     }
 }
 
-internal sealed class ClockView : FeatureView<ClockStore>
+internal sealed class ClockView(ClockStore store) : FeatureView<ClockStore>(store)
 {
-    private readonly Border _time = new(), _date = new() { VerticalAlignment = VerticalAlignment.Center }, _month = new() { VerticalAlignment = VerticalAlignment.Bottom };
-    private readonly DockPanel _root;
-    private (DateTime, int, ClockStyle)? _day;
-
-    public ClockView(ClockStore store) : base(store)
-    {
-        var top = W.Split(_time, _date);
-        top.Height = 38;
-        _root = DayUi.Dock(top, null, _month);
-    }
+    private readonly Border _time = new();
+    private UIElement? _root;
+    private (DateTime, int, ClockStyle, Room, int)? _made;
+    /// <summary>The month on show in the large shape, counted from this one.</summary>
+    private int _ahead;
 
     protected override TimeSpan? Tick => Store.Seconds && Store.Style != ClockStyle.Words ? DayClock.ToNextSecond(DateTime.UtcNow) : DayClock.ToNextMinute(DateTime.UtcNow);
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room)!;
+
+    protected override UIElement? Build(Room room)
     {
         var now = DateTime.UtcNow;
-        var local = DayClock.Local(now);
+        var today = DayClock.Local(now).Date;
+        // The date and the month stay as they are all day.
+        if (_root == null || _made != (today, Store.Epoch, Store.Style, room, _ahead))
+        {
+            if (_made is { } old && old.Item1 != today) _ahead = 0;
+            _made = (today, Store.Epoch, Store.Style, room, _ahead);
+            if (_time.Parent is Panel panel) panel.Children.Remove(_time);
+            _root = room switch { Room.Small => Square(now), Room.Medium => Wide(now, today), _ => Calendar(now, today) };
+        }
+        var dial = room == Room.Large ? 68 : 132;
         _time.Child = Store.Style switch
         {
-            ClockStyle.Analog => new ClockFace { Seconds = Store.Seconds, Now = now, Width = 38, Height = 38, HorizontalAlignment = HorizontalAlignment.Left },
-            ClockStyle.Words => Words(local),
-            _ => Digits(now),
+            ClockStyle.Analog => new ClockFace { Seconds = Store.Seconds, Now = now, Width = dial, Height = dial, HorizontalAlignment = HorizontalAlignment.Left },
+            ClockStyle.Words => Words(DayClock.Local(now), room == Room.Large ? 1.1 : 1),
+            _ => Digits(now, room == Room.Large ? 62 : 47),
         };
-        // The date and the month stay as they are all day.
-        if (_day == (local.Date, Store.Epoch, Store.Style)) return _root;
-        _day = (local.Date, Store.Epoch, Store.Style);
-        var date = W.Stack(0, Ui.Text(DayClock.Date(now, "ddd"), 10.5, Ui.Secondary, FontWeights.Medium), Ui.Text(Store.Style == ClockStyle.Analog ? DayClock.DayMonth(now, full: true) : DayClock.Date(now, "MMM"), 10.5, null, FontWeights.Medium));
-        foreach (FrameworkElement line in date.Children) line.HorizontalAlignment = HorizontalAlignment.Right;
-        _date.Child = date;
-        _month.Child = Month(ClockText.MonthOf(local));
         return _root;
     }
 
-    private UIElement Digits(DateTime now)
+    /// <summary>The day on top and the time at the bottom, or only the dial.</summary>
+    private UIElement Square(DateTime now)
     {
-        var time = Ui.Text(DayClock.Time(now), 33, null, FontWeights.Light, Ui.Display);
-        time.LineHeight = 38;
-        time.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        var suffix = DayClock.Suffix(now);
-        TextBlock Small(string t) => Ui.Text(t, 9, Ui.Secondary, FontWeights.Medium);
-        var beside = W.Stack(0, suffix.Length > 0 ? Small(suffix) : null, Store.Seconds ? Small(DayClock.Date(now, "ss")) : null);
-        return DayUi.Shrink(W.Line(3, time, beside));
+        if (Store.Style == ClockStyle.Analog) return new Grid { Children = { _time } };
+        _time.VerticalAlignment = VerticalAlignment.Bottom;
+        return DayUi.Dock(W.Stack(1, Ui.Text(DayClock.Date(now, "dddd"), 14, null, FontWeights.SemiBold), Ui.Text(DayClock.DayMonth(now, full: true), 12.5, Ui.Secondary)), null, _time);
     }
 
-    private static UIElement Words(DateTime local)
+    private UIElement Wide(DateTime now, DateTime today)
+    {
+        var month = Month(today, today, 9.5, 16, false);
+        var title = Ui.Text(DayClock.Date(now, "MMMM"), 11, Ui.Secondary, FontWeights.SemiBold);
+        title.Margin = new Thickness(6, 0, 0, 5);
+        var all = new Grid { ColumnDefinitions = { new() { Width = new GridLength(132) }, new() { Width = new GridLength(28) }, new() } };
+        all.Children.Add(Square(now));
+        // Beside the dial nothing else says which month it is.
+        var right = DayUi.Dock(Store.Style == ClockStyle.Analog ? title : null, null, month);
+        Grid.SetColumn(right, 2);
+        all.Children.Add(right);
+        return all;
+    }
+
+    private UIElement Calendar(DateTime now, DateTime today)
+    {
+        var culture = DayClock.Gregorian();
+        var week = culture.Calendar.GetWeekOfYear(today, culture.DateTimeFormat.CalendarWeekRule, culture.DateTimeFormat.FirstDayOfWeek);
+        var date = W.Stack(1, Ui.Text(DayClock.Date(now, "dddd"), 14, null, FontWeights.SemiBold), Ui.Text(DayClock.DayMonth(now, full: true), 12.5, Ui.Secondary), Ui.Text($"Week {week}", 12.5, Ui.Tertiary));
+        foreach (FrameworkElement line in date.Children) line.HorizontalAlignment = HorizontalAlignment.Right;
+        _time.VerticalAlignment = VerticalAlignment.Center;
+        var top = W.Split(_time, date);
+        top.Height = 68;
+
+        var shown = new DateTime(today.Year, today.Month, 1).AddMonths(_ahead);
+        void Go(int to) { _ahead = Math.Clamp(to, -1200, 1200); Queue(); }
+        var head = W.Split(Ui.Text(shown.ToString("Y", culture), 14, null, FontWeights.SemiBold), _ahead != 0 ? W.Chip("Today", () => Go(0), tip: "Back to this month") : null,
+            W.IconButton("chevronLeft", "The month before", () => Go(_ahead - 1), 10), W.IconButton("chevronRight", "The month after", () => Go(_ahead + 1), 10));
+        head.Height = 20;
+        return DayUi.Dock(W.Stack(0, top, DayUi.Hair(), head), null, new Border { Child = Month(shown, today, 13, 28, true), Margin = new Thickness(0, 8, 0, 0) });
+    }
+
+    private FrameworkElement Digits(DateTime now, double size)
+    {
+        var suffix = DayClock.Suffix(now);
+        TextBlock Small(string t) => Ui.Text(t, size / 4, Ui.Secondary, FontWeights.Medium);
+        var beside = W.Stack(0, suffix.Length > 0 ? Small(suffix) : null, Store.Seconds ? Small(DayClock.Date(now, "ss")) : null);
+        // Digits have empty room at their left, which would put them out of line with the words above.
+        var time = DayUi.Big(DayClock.Time(now), size);
+        time.Margin = new Thickness(-size / 40, 0, 0, 0);
+        return DayUi.Shrink(W.Line(4, time, beside));
+    }
+
+    private static FrameworkElement Words(DateTime local, double by)
     {
         var (lead, hour) = ClockText.Words(local);
-        return DayUi.Shrink(W.Stack(-3, lead.Length > 0 ? Ui.Text(lead, 13, Ui.Secondary, FontWeights.Light) : null, Ui.Text(hour, 17, null, FontWeights.Light)));
+        return DayUi.Shrink(W.Stack(-2, lead.Length > 0 ? Ui.Text(lead, 19 * by, Ui.Secondary, FontWeights.Light, Ui.Display) : null, Ui.Text(hour, 29 * by, null, FontWeights.Light, Ui.Display)));
     }
 
-    private static Grid Month(ClockText.Month month)
+    /// <summary>The month `shown` is in, filling the room there is. `around` also shows the days next to it, faintly.</summary>
+    private static Grid Month(DateTime shown, DateTime today, double size, double dot, bool around)
     {
+        var month = ClockText.MonthOf(shown);
         var g = new Grid();
         for (var i = 0; i < 7; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
         void Put(UIElement e, int row, int column) { Grid.SetRow(e, row); Grid.SetColumn(e, column); g.Children.Add(e); }
         TextBlock Centered(TextBlock t) { (t.HorizontalAlignment, t.VerticalAlignment, t.TextTrimming) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextTrimming.None); return t; }
-        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(11) });
-        for (var i = 0; i < 7; i++) Put(Centered(Ui.Text(month.Letters[i], 7.5, Ui.Tertiary, FontWeights.SemiBold)), 0, i);
-        foreach (var (week, row) in month.Weeks.Select((w, i) => (w, i + 1)))
+        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(size * 1.5) });
+        for (var i = 0; i < 7; i++) Put(Centered(Ui.Text(month.Letters[i], Math.Max(size * 0.8, 8.5), Ui.Tertiary, FontWeights.SemiBold)), 0, i);
+        var first = new DateTime(shown.Year, shown.Month, 1).AddDays(-month.Weeks[0].Count(d => d == null));
+        for (var i = 0; i < month.Weeks.Count * 7; i++)
         {
-            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(month.Weeks.Count > 5 ? 13.5 : 15) });
-            for (var i = 0; i < 7; i++)
-            {
-                if (week[i] is not { } day) continue;
-                var today = day == month.Today;
-                if (today) { var dot = W.Dot(Ui.White(0.92), 14); dot.HorizontalAlignment = HorizontalAlignment.Center; Put(dot, row, i); }
-                Put(Centered(Ui.Text($"{day}", 9, today ? Ui.Ink : Ui.White(0.75), today ? FontWeights.Bold : FontWeights.Normal)), row, i);
-            }
+            if (i % 7 == 0) g.RowDefinitions.Add(new RowDefinition());
+            var (day, mine) = (first.AddDays(i), month.Weeks[i / 7][i % 7] != null);
+            if (!mine && !around) continue;
+            var now = mine && day == today;
+            if (now) { var back = W.Dot(Ui.White(0.92), dot); back.HorizontalAlignment = HorizontalAlignment.Center; Put(back, i / 7 + 1, i % 7); }
+            var color = now ? Ui.Ink : Ui.White(!mine ? 0.2 : day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 0.5 : 0.9);
+            Put(Centered(Ui.Text($"{day.Day}", size, color, now ? FontWeights.Bold : FontWeights.Normal, size > 12 ? Ui.Display : null)), i / 7 + 1, i % 7);
         }
         return g;
     }

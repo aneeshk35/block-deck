@@ -62,7 +62,7 @@ internal static class Icons
     public static string Of(string kind) => kind switch
     {
         "aiMonitor" => "robot", "aiLimits" => "gauge", "tasks" => "checklist", "vitals" => "chip", "network" => "network", "batteries" => "battery",
-        "clipboard" => "paste", "dropShelf" => "upload", "peerStatus" => "devices", "nowPlaying" => "music", "vinyl" => "record", "quickCapture" => "edit",
+        "clipboard" => "paste", "dropShelf" => "upload", "peerStatus" => "devices", "nowPlaying" => "music", "lanternRoom" => "record", "quickCapture" => "edit",
         "approvalInbox" => "shield", "doneNeedsReview" => "eye", "agentPlan" => "list", "contextGauge" => "gauge", "cacheCountdown" => "stopwatch", "aiSpend" => "card",
         "runawayAlarm" => "warning", "quickLaunch" => "send", "promptQueue" => "play", "promptShelf" => "library", "sessionFinder" => "search", "agentKeepAwake" => "sun",
         "mcpHealth" => "plug", "agentJanitor" => "trash", "liveDiff" => "code", "processKiller" => "bolt", "pullRequests" => "branch", "ciRadar" => "sync",
@@ -71,7 +71,7 @@ internal static class Icons
         "modelBoard" => "star", "tokenCounter" => "calculator", "localModels" => "database", "llmPulse" => "pulse", "nextMeeting" => "video", "focusSession" => "bell",
         "multiTimer" => "stopwatch", "timeZones" => "globe", "clock" => "clock", "screenshots" => "picture", "clipHistory" => "paste", "colorPicker" => "eyedropper",
         "audioSwitcher" => "speaker", "onAir" => "mic", "weather" => "cloudy", "cloudContext" => "cloud", "remoteBox" => "server", "connection" => "wifi",
-        "diskRescue" => "disk", "schoolWork" => "school", "blockDeck" => "layers", _ => "apps",
+        "diskRescue" => "disk", "schoolWork" => "school", "blockDeck" => "layers", "textClock" => "clock", "textCalendar" => "calendar", "textStats" => "gauge", _ => "apps",
     };
 
     public static FrameworkElement Make(string name, double size = 12, Brush? color = null) => Drawn.TryGetValue(name, out var shape) ? new Viewbox

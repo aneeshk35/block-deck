@@ -1,0 +1,16 @@
+{
+ "name": "Rush Hour",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "City",
+ "accent": "218,167,157",
+ "rain": false,
+ "order": 63,
+ "photo": {
+  "title": "Rush Hour (Unsplash)",
+  "artist": "Liren",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/BkRyxeXNYM0"
+ },
+ "credit": "Photo by Liren on Unsplash, https://unsplash.com/photos/BkRyxeXNYM0 Cropped, sharpened and made to move."
+}

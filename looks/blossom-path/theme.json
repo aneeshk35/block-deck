@@ -1,0 +1,16 @@
+{
+ "name": "Blossom Path",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "224,214,72",
+ "rain": false,
+ "order": 70,
+ "photo": {
+  "title": "Blossom Path (Unsplash)",
+  "artist": "Maud Bocquillod",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/rzBvZs6mQWk"
+ },
+ "credit": "Photo by Maud Bocquillod on Unsplash, https://unsplash.com/photos/rzBvZs6mQWk Cropped, sharpened and made to move."
+}

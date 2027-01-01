@@ -48,7 +48,9 @@ public sealed class CiRadarStore : OpsStore
             Run(1, "web", "Tests", "orders-search", BuildPhase.Failed, 540, failedAt: "e2e / Checkout flow"),
             Run(2, "api", "Tests", "webhook-retry", BuildPhase.Running, 190, 305),
             Run(3, "api", "Docker image", "main", BuildPhase.Running, 65, 420),
+            Run(5, "web", "Preview", "orders-search", BuildPhase.Queued, 20),
             Run(4, "billing", "Deploy", "main", BuildPhase.Passed, 1_500),
+            Run(6, "docs", "Publish", "main", BuildPhase.Passed, 9_400),
         ];
     }
 
@@ -258,7 +260,7 @@ public sealed class CiRadarStore : OpsStore
     /// </summary>
     private async Task<List<BuildRun>> WithDetails(List<BuildRun> shown)
     {
-        for (var i = 0; i < Math.Min(6, shown.Count); i++)
+        for (var i = 0; i < Math.Min(9, shown.Count); i++)
         {
             var run = shown[i];
             if (run is { Phase: BuildPhase.Failed, BrokenFile: false })

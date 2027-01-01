@@ -4,7 +4,6 @@
  "mode": "span",
  "category": "Scenery",
  "accent": "255,204,110",
- "widgets": "clean",
  "rain": false,
  "order": 22,
  "photo": {
@@ -15,6 +14,5 @@
   "w": 3840,
   "h": 2560
  },
- "still": true,
- "credit": "Photo: Foggy Reflections - Loch Tummel.jpg by Eric Kilby, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Foggy_Reflections_-_Loch_Tummel.jpg The photo is not altered."
+ "credit": "Photo: Foggy Reflections - Loch Tummel.jpg by Eric Kilby, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Foggy_Reflections_-_Loch_Tummel.jpg Cropped, sharpened and made to move."
 }

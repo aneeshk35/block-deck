@@ -1,0 +1,16 @@
+{
+ "name": "Ember Wood",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "230,150,85",
+ "rain": false,
+ "order": 69,
+ "photo": {
+  "title": "Ember Wood (Unsplash)",
+  "artist": "Johannes Plenio",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/sPt5RIjKfpk"
+ },
+ "credit": "Photo by Johannes Plenio on Unsplash, https://unsplash.com/photos/sPt5RIjKfpk Cropped, sharpened and made to move."
+}

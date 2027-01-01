@@ -1,4 +1,4 @@
-// BlockDeck's looks: wallpapers, living scenes, rain, the dock, Hide all. From the first BlockDeck app.
+// BlockDeck's looks: wallpapers, living scenes, rain, Hide all. From the first BlockDeck app.
 #nullable disable
 using System;
 using System.Collections.Generic;
@@ -44,17 +44,24 @@ interface IDesktopWallpaper {
 [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
 
 class Theme {
-    public string id, dir, name, accent, widgets, mode, category; public bool rain, still; public int order; public Dictionary<string, object> raw;
+    public string id, dir, name, accent, mode, category; public bool rain, still; public int order; public Dictionary<string, object> raw;
     public string Image { get { object o; return raw.TryGetValue("image", out o) && o is string s && s != "" ? Path.Combine(dir, s) : null; } }
     // a look with its own moving scene or video, as opposed to a plain picture
-    public bool Live { get { object o; return File.Exists(Path.Combine(dir, "look.hlsl")) || File.Exists(Path.Combine(dir, raw.TryGetValue("video", out o) && o is string s && s != "" ? s : "video.mp4")); } }
+    /// <summary>A photo with a ready-made effect, drawn by the engine.</summary>
+    public bool Moves { get { object o; return mode == "span" && raw.TryGetValue("effect", out o) && o is string s && s != "" && s != "none" && GlassWidgets.Features.Photos.PhotoEffects.Checked(s) == s; } }
+    public bool Live { get { object o; return Moves || File.Exists(Path.Combine(dir, "look.hlsl")) || File.Exists(Path.Combine(dir, raw.TryGetValue("video", out o) && o is string s && s != "" ? s : "video.mp4")); } }
+    /// <summary>What's known about the photo a look was made from: "artist", "title", "page", "source" and so on. Null when there's nothing.</summary>
+    public string Photo(string what) { object o; return raw.TryGetValue("photo", out o) && o is Dictionary<string, object> d && d.TryGetValue(what, out o) && o is string s && s != "" ? s : null; }
+    public bool Unsplash { get { return Photo("source") == "unsplash"; } }
+    /// <summary>Came as the photo of the day, and goes when the next one comes.</summary>
+    public bool Daily { get { object o; return Unsplash && raw.TryGetValue("daily", out o) && o is true; } }
 }
 
 static class Core {
     // Where the looks are: beside the program. Test copies name another folder.
     public static readonly string Root = Path.GetFullPath(Environment.GetEnvironmentVariable("BLOCKDECK_ROOT") is { Length: > 0 } f ? f : Path.GetDirectoryName(Environment.ProcessPath));
     static readonly string Test = AppPaths.TestFolder == null ? "" : "Test";
-    /// <summary>A test copy or a self-test: the wallpaper, the moving picture, Rainmeter and other windows are left alone, and dry.log says what would have happened.</summary>
+    /// <summary>A test copy or a self-test: the wallpaper, the moving picture and other windows are left alone, and dry.log says what would have happened.</summary>
     public static bool Dry { get { return AppPaths.TestFolder != null || AppPaths.IsTemporary; } }
     static readonly object Noting = new object();
     public static void Note(string s) { lock (Noting) for (int i = 0; i < 20; i++) try { Directory.CreateDirectory(AppPaths.Data); File.AppendAllText(AppPaths.File("dry.log"), s + "\r\n"); return; } catch (IOException) { Thread.Sleep(10); } }
@@ -89,11 +96,14 @@ static class Core {
         var l = new List<Theme>();
         foreach (var d in Folders(folder)) {
             var f = Path.Combine(d, "theme.json"); if (!File.Exists(f)) continue; int n;
-            try { var r = LookFile.Read(File.ReadAllText(f)); var t = new Theme { id = Path.GetFileName(d), dir = d, raw = r, name = S(r, "name", Path.GetFileName(d)), accent = S(r, "accent", "255,255,255"), widgets = S(r, "widgets", "blockdeck"), mode = S(r, "mode", "span"), category = S(r, "category", "Mine"), rain = S(r, "rain", "False") == "True", still = S(r, "still", "False") == "True", order = int.TryParse(S(r, "order", "50"), out n) ? n : 50 }; if (t.Image != null && File.Exists(t.Image)) l.Add(t); } catch (Exception) { }
+            try { var r = LookFile.Read(File.ReadAllText(f)); var t = new Theme { id = Path.GetFileName(d), dir = d, raw = r, name = S(r, "name", Path.GetFileName(d)), accent = S(r, "accent", "255,255,255"), mode = S(r, "mode", "span"), category = S(r, "category", "Mine"), rain = S(r, "rain", "False") == "True", still = S(r, "still", "False") == "True", order = int.TryParse(S(r, "order", "50"), out n) ? n : 50 }; if (t.Image != null && File.Exists(t.Image)) l.Add(t); } catch (Exception) { }
         }
         return l.OrderBy(t => t.still).ThenBy(t => t.order).ThenBy(t => t.name).ToList();
     }
     public static string Current() { try { return S(LookFile.Read(File.ReadAllText(StateFile)), "current", ""); } catch (Exception) { return ""; } }
+
+    /// <summary>The accent colour of the look that's on, as "255,200,90", or null.</summary>
+    public static string AccentNow() { try { var c = Current(); return c == "" ? null : S(LookFile.Read(File.ReadAllText(Path.Combine(Looks, c, "theme.json"))), "accent", null); } catch (Exception) { return null; } }
 
     public static void Locked(Action a) { if (!Locked(20000, a)) throw new Exception("another switch is still running"); }
     public static bool Locked(int ms, Action a) { using (var m = new Mutex(false, "BlockDeckSwitch" + Test)) { bool got; try { got = m.WaitOne(ms); } catch (AbandonedMutexException) { got = true; } if (!got) return false; try { a(); return true; } finally { m.ReleaseMutex(); } } }
@@ -101,7 +111,7 @@ static class Core {
     static void ApplyNow(Theme t) {
         var w = Wall.Open(); if (t.mode != "restore") KeepOwn(w);
         StopLive(); try { if (t.mode == "restore") Restore(t, w); else Paint(t, w); } catch (Exception) { Resume(); throw; } // the look from before keeps moving
-        Put(StateFile, new Dictionary<string, object> { { "current", t.id } }); Status.Write(); if (t.mode != "restore") StartLive(t); Widgets(t);
+        Put(StateFile, new Dictionary<string, object> { { "current", t.id } }); Status.Write(); if (t.mode != "restore") StartLive(t);
     }
     static void Paint(Theme t, Wall w) {
         var mons = w.Monitors(); var u = Layout.Union(mons); var made = new List<KeyValuePair<string, string>>();
@@ -169,7 +179,7 @@ static class Core {
         var dir = NewDir(name); try {
             var v = "video" + Path.GetExtension(file).ToLowerInvariant(); File.Copy(file, Path.Combine(dir, v)); File.SetAttributes(Path.Combine(dir, v), FileAttributes.Normal); File.WriteAllText(Path.Combine(dir, "live.txt"), "video=" + v + "\r\nfit=" + (each ? "main" : "span") + "\r\nfocus=0.5\r\n");
             var img = Path.Combine(dir, "wallpaper.jpg"); Poster(dir, img); string acc; using (var b = new Bitmap(img)) acc = Accent(b);
-            Put(Path.Combine(dir, "theme.json"), new Dictionary<string, object> { { "name", Plain(name) }, { "image", "wallpaper.jpg" }, { "video", v }, { "mode", "span" }, { "accent", acc }, { "widgets", "clean" }, { "category", "Mine" }, { "rain", rain }, { "order", 50 } });
+            Put(Path.Combine(dir, "theme.json"), new Dictionary<string, object> { { "name", Plain(name) }, { "image", "wallpaper.jpg" }, { "video", v }, { "mode", "span" }, { "accent", acc }, { "category", "Mine" }, { "rain", rain }, { "order", 50 } });
         } catch (Exception) { try { Directory.Delete(dir, true); } catch (Exception) { } throw; } // only the folder made a moment ago
         return Themes().First(t => t.dir == dir);
     }
@@ -188,15 +198,25 @@ static class Core {
             using (var g = Graphics.FromImage(b)) { Fit(g, s, u, u, out k); if (t.mode == "each") foreach (var m in mons) { g.SetClip(new Rectangle(m.r.X - u.X, m.r.Y - u.Y, m.r.Width, m.r.Height)); Fit(g, s, m.r, u, out k); } }
             if (k < .95) Sharpen(b); b.Save(Path.Combine(Cache, "scene.png"), ImageFormat.Png); }
     }
-    /// <summary>null = the other way round.</summary>
-    public static void SetRain(bool? want) { Locked(() => { var t = Cur(); if (t.mode == "restore") throw new Exception("rain needs one of BlockDeck's looks"); var on = want ?? !t.rain; Save(t, "rain", on); t.rain = on; StopLive(); if (on && !t.Live) SceneImage(t); StartLive(t); Status.Write(); }); }
+    /// <summary>Rain on the look that's on. null = the other way round.</summary>
+    public static void SetRain(bool? want) { Locked(() => { var t = Cur(); CanRain(t); RainNow(new List<Theme> { t }, want ?? !t.rain); }); }
+    /// <summary>Rain on one look, whichever is on. If it's that one, the rain starts or stops right away.</summary>
+    public static void SetRain(string id, bool on) { Locked(() => { var t = Themes().FirstOrDefault(x => x.id == id); if (t == null) throw new Exception("that look isn't there any more"); CanRain(t); RainNow(new List<Theme> { t }, on); }); }
+    /// <summary>Rain on every look, or on none.</summary>
+    public static void SetRainOnAll(bool on) { Locked(() => RainNow(Themes().Where(t => t.mode != "restore" && t.rain != on).ToList(), on)); }
+    static void CanRain(Theme t) { if (t.mode == "restore") throw new Exception("rain needs one of BlockDeck's looks"); }
+    static void RainNow(List<Theme> l, bool on) {
+        Exception bad = null; var now = Current();
+        try { foreach (var t in l) try { Save(t, "rain", on); t.rain = on; if (t.id != now) continue; StopLive(); if (on && !t.Live) SceneImage(t); StartLive(t); } catch (Exception e) { bad = bad ?? e; } } // one that can't be saved doesn't keep the others from it
+        finally { Status.Write(); }
+        if (bad != null) throw new Exception(bad.Message, bad);
+    }
     public static void Resume() { var t = Themes().FirstOrDefault(x => x.id == Current()); if (t != null && t.mode != "restore") StartLive(t); }
     /// <summary>Starts the moving picture again if it stopped by itself and `may` agrees. Never in the middle of a switch, which stops it on purpose. True while all is well.</summary>
     public static bool Watch(Func<string, bool> may) {
         var fine = true; Locked(0, () => { Status.Write(); if (!Stopped()) return; fine = false; if (may(Current())) Resume(); }); return fine;
     }
     static bool Stopped() { if (Dry) return false; var t = Themes().FirstOrDefault(x => x.id == Current()); return t != null && t.mode != "restore" && (t.Live || t.rain) && File.Exists(LiveExe) && !Up("BlockDeckLiveRunning" + Test); }
-    public static void SetWidgets(string k) { Locked(() => { var t = Cur(); Save(t, "widgets", k); t.widgets = k; Widgets(t); }); }
     static void Restore(Theme t, Wall w) { int p; w.Position = int.TryParse(S(t.raw, "position", "4"), out p) ? p : 4; foreach (var x in Restored(t, w.Monitors())) w.Set(x.Key, x.Value); }
     /// <summary>Which saved picture goes on which screen. Screens that weren't there then get the first one.</summary>
     public static List<KeyValuePair<string, string>> Restored(Theme t, List<Mon> mons) {
@@ -240,8 +260,8 @@ static class Core {
         if (mons.Count > 0 && show.Count == 0) return false; if (mons.Count == 0) show[""] = null;
         Directory.CreateDirectory(dir); int i = 0, pos = 4; try { pos = w.Position; } catch (Exception) { } var per = new Dictionary<string, object>(); string first = null;
         foreach (var x in show) { var n = Take(x.Value, dir, i) ?? (w.Plain ? null : Take(w.Copy, dir, i)) ?? Flat(w, dir, i); i++; per[x.Key] = n; first = first ?? n; }
-        var ini = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Rainmeter\Rainmeter.ini"); if (!Dry && Skins) Take(ini, dir, 0, "Rainmeter.ini.backup");
-        Put(Path.Combine(dir, "theme.json"), new Dictionary<string, object> { { "name", OwnName }, { "mode", "restore" }, { "image", first }, { "position", pos }, { "monitors", per }, { "widgets", "none" }, { "accent", "255,255,255" }, { "category", "Mine" }, { "order", 99 } });
+       
+        Put(Path.Combine(dir, "theme.json"), new Dictionary<string, object> { { "name", OwnName }, { "mode", "restore" }, { "image", first }, { "position", pos }, { "monitors", per }, { "accent", "255,255,255" }, { "category", "Mine" }, { "order", 99 } });
         return true;
     }
     // The name of the copy, or null when there's nothing to copy.
@@ -256,59 +276,6 @@ static class Core {
         using (var b = new Bitmap(1920, 1080, PixelFormat.Format24bppRgb)) { using (var g = Graphics.FromImage(b)) g.Clear(Color.FromArgb((int)(c & 255), (int)(c >> 8 & 255), (int)(c >> 16 & 255))); b.Save(Path.Combine(dir, n), ImageFormat.Png); } return n;
     }
 
-    static string RmExe { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Rainmeter\Rainmeter.exe"); } }
-    // One batch per switch, run by Rainmeter in order. The full list of widgets is always stated, never guessed from Rainmeter.ini, which it saves late.
-    static void Send(List<string> b) { if (b.Count > 0) using (var p = Process.Start(new ProcessStartInfo(RmExe, string.Concat(b)) { UseShellExecute = false })) p.WaitForExit(4000); }
-    static string Bg(string n, params string[] a) { return "[" + n + string.Concat(a.Select(x => " \"" + x + "\"")) + "]"; }
-    static readonly string[] Blocks = { "Clock", "Hotbar", "Debug", "Calendar" }, Clean = { "CleanClock", "CleanDock", "CleanStats", "CleanCalendar" };
-    public static string SkinPath() {
-        var ini = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Rainmeter\Rainmeter.ini");
-        var line = File.Exists(ini) ? File.ReadAllLines(ini).FirstOrDefault(l => l.StartsWith("SkinPath=")) : null;
-        return line != null ? line.Substring(9).Trim() : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Rainmeter\Skins\");
-    }
-    /// <summary>The dock is a set of Rainmeter skins that most people don't have. Without them Rainmeter isn't touched at all.</summary>
-    public static bool Skins { get { if (SkinsForTest != null) return SkinsForTest.Value; try { return HasSkins(RmExe, SkinPath()); } catch (Exception) { return false; } } }
-    public static bool? SkinsForTest;
-    public static bool HasSkins(string exe, string skins) { return File.Exists(exe) && File.Exists(Path.Combine(skins, @"BlockDeck\@Resources\Theme.inc")); }
-    static void Widgets(Theme t) {
-        if (!Skins) return; if (Dry) { Note("rainmeter " + string.Join(" ", Set(t))); return; }
-        if (Process.GetProcessesByName("Rainmeter").Length == 0) { using (Process.Start(new ProcessStartInfo(RmExe) { UseShellExecute = true })) { } Thread.Sleep(2500); }
-        var inc = Path.Combine(SkinPath(), @"BlockDeck\@Resources\Theme.inc"); var use = Set(t);
-        File.WriteAllText(inc, "[Variables]\r\nAccent=" + t.accent + "\r\n", System.Text.Encoding.Unicode); var b = new List<string>();
-        foreach (var s in Blocks.Concat(Clean).Concat(new[] { "Resume" })) b.Add(Bg("!DeactivateConfig", @"BlockDeck\" + s)); if (Directory.Exists(Path.Combine(SkinPath(), @"Mond\Clock"))) b.Add(Bg("!DeactivateConfig", @"Mond\Clock")); // another clock, which the app's own replaces
-        Place(use, b); if (t.mode != "restore") { var c = @"BlockDeck\Resume"; b.Add(Under(c)); b.Add(Bg("!ActivateConfig", c, "Resume.ini")); b.Add(Bg("!ZPos", "-2", c)); b.Add(Bg("!ClickThrough", "1", c)); } Send(b);
-    }
-    static string Under(string c) { return Bg("!WriteKeyValue", c, "AlwaysOnTop", "-2", "#SETTINGSPATH#Rainmeter.ini"); } // set before loading, so a widget never flashes on top
-    static string[] Set(Theme t) { var gone = Replaced(); return (t.widgets == "blockdeck" ? Blocks : t.widgets == "clean" ? Clean : new string[0]).Where(s => !gone.Contains(s)).ToArray(); }
-    // The app's own widgets show the clock, calendar and PC stats, so of the Rainmeter ones only the dock is used.
-    static string[] Replaced() { return new[] { "CleanClock", "CleanStats", "CleanCalendar", "Clock", "Debug", "Calendar" }; }
-    /// <summary>For the self-test: what a look switches on in Rainmeter.</summary>
-    public static string[] Used(string widgets) { return Set(new Theme { widgets = widgets }); }
-    public static void Snap() { if (!Skins) throw new Exception("the dock isn't installed"); Locked(() => Widgets(Cur())); }
-    // !ZPos -2 = on the desktop itself, under every window. Rainmeter otherwise loads widgets as normal windows, on top of your work.
-    // Places widgets from the monitors that exist right now, so swapping screens can't strand them.
-    static void Place(string[] use, List<string> b) {
-        var scr = Dpi.Screens(); if (scr.Count == 0) return; var a = scr.OrderByDescending(s => s.Primary).First(); var others = scr.Where(s => s.Bounds != a.Bounds).OrderByDescending(s => s.Bounds.Height).ToList(); var A = a.Bounds; var WA = a.Work;
-        Action<string, int, int> put = (s, x, y) => { if (!use.Contains(s)) return; var c = @"BlockDeck\" + s; b.Add(Under(c)); b.Add(Bg("!ActivateConfig", c, s + ".ini")); b.Add(Bg("!ZPos", "-2", c)); b.Add(Bg("!KeepOnScreen", "0", c)); b.Add(Bg("!Move", x.ToString(), y.ToString(), c)); };
-        put("Clock", A.X + (A.Width - 1500) / 2, A.Y + (int)(A.Height * .075)); put("Hotbar", A.X + (A.Width - 558) / 2, WA.Bottom - 165 - 6);
-        put("CleanClock", A.X + (A.Width - 1200) / 2, A.Y + (int)(A.Height * .085)); put("CleanDock", A.X + (A.Width - 546) / 2, WA.Bottom - 104 - 14);
-        if (others.Count > 0) { var B = others[0].Bounds; int bt = others[0].Work.Bottom; put("Debug", B.X + 40, B.Y + 40); put("Calendar", B.X + (B.Width - 700) / 2, bt - 740 - 50); put("CleanStats", B.X + 56, B.Y + 56); put("CleanCalendar", B.X + (B.Width - 500) / 2, bt - 450 - 60); }
-        else { put("Debug", A.X + 24, A.Y + 24); put("CleanStats", A.X + 32, A.Y + 32); }
-    }
-    // ---- real app icons for the clean dock, taken from the programs named in Slots.inc
-    [DllImport("shell32", CharSet = CharSet.Unicode, PreserveSig = false)] static extern void SHCreateItemFromParsingName(string p, IntPtr b, [MarshalAs(UnmanagedType.LPStruct)] Guid g, out IShellItemImageFactory f);
-    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IShellItemImageFactory { [PreserveSig] int GetImage(System.Drawing.Size s, int f, out IntPtr h); }
-    [DllImport("gdi32")] static extern bool DeleteObject(IntPtr h);
-    [DllImport("gdi32")] static extern int GetObject(IntPtr h, int n, out BITMAP b);
-    [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int type, w, h, stride; public short planes, bpp; public IntPtr bits; }
-    public static void Icons() {
-        if (Dry) { Note("icons"); return; } if (!Skins) throw new Exception("the dock isn't installed");
-        var res = Path.Combine(SkinPath(), @"BlockDeck\@Resources"); var v = File.ReadAllLines(Path.Combine(res, "Slots.inc")).Where(l => l.Contains("=") && !l.StartsWith(";")).ToDictionary(l => l.Split('=')[0], l => l.Substring(l.IndexOf('=') + 1)); Directory.CreateDirectory(Path.Combine(res, @"Images\app"));
-        for (int i = 1; i <= 9; i++) { string run, icon; if (!v.TryGetValue("Run" + i, out run) || !v.TryGetValue("Icon" + i, out icon)) continue; var q = run.Split('"').Where(x => x.Trim() != "").ToArray(); var target = Environment.ExpandEnvironmentVariables(q[q.Length - 1]); if (target == "explorer.exe") target = @"C:\Windows\explorer.exe";
-            try { IShellItemImageFactory f; SHCreateItemFromParsingName(target, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out f); IntPtr h; if (f.GetImage(new System.Drawing.Size(96, 96), 0x4, out h) != 0) continue; BITMAP bm; GetObject(h, Marshal.SizeOf(typeof(BITMAP)), out bm);
-                using (var raw = new Bitmap(bm.w, bm.h, bm.stride, PixelFormat.Format32bppPArgb, bm.bits)) using (var o = new Bitmap(raw)) { o.RotateFlip(RotateFlipType.RotateNoneFlipY); o.Save(Path.Combine(res, @"Images\app", icon + ".png"), ImageFormat.Png); } DeleteObject(h);
-            } catch (Exception e) { File.AppendAllText(Path.Combine(Root, "error.log"), "icon " + target + ": " + e.Message + "\r\n"); } }
-    }
     /// <summary>Next and Previous go round the moving looks. The person's own old wallpaper isn't one of them.</summary>
     public static List<Theme> Round(List<Theme> all) { return all.Where(t => !t.still && t.mode != "restore").ToList(); }
     public static Theme Beside(List<Theme> l, string now, int d) { if (l.Count == 0) throw new Exception("there are no looks to switch to"); int i = l.FindIndex(t => t.id == now); return l[((i < 0 ? (d > 0 ? -1 : 0) : i) + d + l.Count) % l.Count]; }
@@ -317,13 +284,23 @@ static class Core {
     public static void Step(int d) { Locked(() => ApplyNow(Beside(Round(Themes()), Current(), d))); }
     public static void Shuffle() { Locked(() => ApplyNow(Any(Round(Themes()), Current(), Random.Shared))); }
 
-    public static Theme Add(string file, string name, string mode, bool rain) {
+    /// <param name="more">What else to keep in theme.json.</param>
+    public static Theme Add(string file, string name, string mode, bool rain, Dictionary<string, object> more = null) {
         var dir = NewDir(name); try {
             var img = Pictures.Bring(file, dir); string acc; using (var b = new Bitmap(Path.Combine(dir, img))) acc = Accent(b);
-            Put(Path.Combine(dir, "theme.json"), new Dictionary<string, object> { { "name", Plain(name) }, { "image", img }, { "mode", mode }, { "accent", acc }, { "widgets", "clean" }, { "category", "Mine" }, { "rain", rain }, { "order", 50 } });
+            var d = new Dictionary<string, object> { { "name", Plain(name) }, { "image", img }, { "mode", mode }, { "accent", acc }, { "category", "Mine" }, { "rain", rain }, { "order", 50 } };
+            if (more != null) foreach (var x in more) d[x.Key] = x.Value; Put(Path.Combine(dir, "theme.json"), d);
         } catch (Exception) { try { Directory.Delete(dir, true); } catch (Exception) { } throw; } // only the folder made a moment ago
         return Themes().First(t => t.dir == dir);
     }
+    /// <summary>The look made from this photo of Unsplash's, if there's one.</summary>
+    public static Theme OfPhoto(string photo) { return Themes().FirstOrDefault(t => t.Unsplash && t.Photo("id") == photo); }
+    /// <summary>The same photo picked again: what was chosen this time counts, and it's theirs to keep.</summary>
+    public static Theme Renew(Theme t, string effect, bool rain) { Locked(() => { t.raw["effect"] = effect; t.raw.Remove("daily"); Save(t, "rain", rain); t.rain = rain; }); return t; }
+    /// <summary>The photo of the day stays when the next one comes.</summary>
+    public static void Keep(string id) { Locked(() => { var t = Themes().FirstOrDefault(x => x.id == id); if (t != null && t.raw.Remove("daily")) Put(Path.Combine(t.dir, "theme.json"), t.raw); }); }
+    /// <summary>Removes photos of earlier days that weren't kept. Never the look that's on.</summary>
+    public static void DropDaily() { Locked(() => { var now = Current(); foreach (var t in Themes().Where(t => t.Daily && t.id != now)) try { Directory.Delete(t.dir, true); } catch (Exception e) { Log.Error("Looks", e); } Status.Write(); }); }
     static string Accent(Bitmap b) { // most colourful common hue, lifted so it reads on any wallpaper
         var w = new double[24]; for (int y = 0; y < 60; y++) for (int x = 0; x < 60; x++) { var c = b.GetPixel(x * (b.Width - 1) / 59, y * (b.Height - 1) / 59); w[(int)(c.GetHue() / 15) % 24] += c.GetSaturation() * c.GetBrightness(); }
         double h = (Array.IndexOf(w, w.Max()) * 15 + 7.5) / 60, xx = 1 - Math.Abs(h % 2 - 1); double[] q = h < 1 ? new[] { 1, xx, 0 } : h < 2 ? new[] { xx, 1, 0 } : h < 3 ? new[] { 0, 1, xx } : h < 4 ? new[] { 0, xx, 1 } : h < 5 ? new[] { xx, 0, 1 } : new[] { 1, 0, xx };
@@ -413,10 +390,10 @@ static class Desk {
     public static void List(string f) { File.WriteAllLines(f, Open().Select(h => { var b = new System.Text.StringBuilder(200); GetWindowText(h, b, 200); var i = Info(h).win; return Key(h) + "|" + i.L + "," + i.T + "," + i.R + "," + i.B + "|" + b; })); }
 }
 
-/// <summary>What shortcuts, other programs, the dock and Rainmeter ask for: one thing, then the program ends.</summary>
+/// <summary>What shortcuts and other programs ask for: one thing, then the program ends.</summary>
 static class Commands {
     // Words that take a value, and the ones for the app itself.
-    static readonly string[] Plain = { "--status", "--open", "--next", "--prev", "--random", "--fix", "--backup", "--resume", "--icons", "--hide", "--show", "--toggle", "--keys", "--nokeys" }, Valued = { "--apply", "--rain", "--windows" };
+    static readonly string[] Plain = { "--status", "--open", "--next", "--prev", "--random", "--backup", "--resume", "--hide", "--show", "--toggle", "--keys", "--nokeys" }, Valued = { "--apply", "--rain", "--windows" };
     /// <summary>Everything that starts with two dashes, except how the app itself is started. An unknown one must not open the app.</summary>
     public static bool Handles(string[] a) { return a.Length > 0 && a[0].StartsWith("--") && !a.Contains("--quiet"); }
     /// <summary>The command and its value, or null if there's no such command or its value is missing or wrong.</summary>
@@ -434,9 +411,9 @@ static class Commands {
             switch (c.Name) {
                 case "--status": string s = null; if (!Core.Locked(3000, () => s = Status.Write())) s = Status.Make(); Status.Print(s); break;
                 case "--open": Program.Open(); break;
-                case "--next": Core.Step(1); break; case "--prev": Core.Step(-1); break; case "--random": Core.Shuffle(); break; case "--fix": Core.Snap(); break; case "--backup": Core.Backup(); break;
+                case "--next": Core.Step(1); break; case "--prev": Core.Step(-1); break; case "--random": Core.Shuffle(); break; case "--backup": Core.Backup(); break;
                 case "--rain": Core.SetRain(c.Value == "toggle" ? null : c.Value == "on"); break;
-                case "--resume": Core.Resume(); break; case "--icons": Core.Icons(); break; case "--hide": return Desk.Hide() == 0 ? 0 : 3; case "--show": Desk.Show(); break; case "--toggle": return Desk.Toggle() == 0 ? 0 : 3;
+                case "--resume": Core.Resume(); break; case "--hide": return Desk.Hide() == 0 ? 0 : 3; case "--show": Desk.Show(); break; case "--toggle": return Desk.Toggle() == 0 ? 0 : 3;
                 case "--keys": using (Process.Start(new ProcessStartInfo(Environment.ProcessPath, "--quiet") { UseShellExecute = true })) { } break; // the app itself listens now
                 case "--windows": Desk.List(c.Value); break;
                 case "--apply": var t = Core.Themes().FirstOrDefault(x => string.Equals(x.id, c.Value, StringComparison.OrdinalIgnoreCase)); if (t == null) return 2; Core.Apply(t); break;

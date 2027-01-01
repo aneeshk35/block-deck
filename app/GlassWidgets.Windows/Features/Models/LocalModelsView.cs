@@ -15,48 +15,81 @@ internal sealed class LocalModelsView(LocalModelsStore store) : FeatureView<Loca
     /// <summary>For the time left, which counts seconds at the end.</summary>
     protected override TimeSpan? Tick => Store.Models.Any(m => m.Until != null) ? TimeSpan.FromSeconds(5) : null;
 
-    protected override UIElement Build()
-    {
-        var body = Store.Models.Count > 0 ? InMemory()
-            : Store.States.Count == 0 ? W.Hint("Checking")
-            : Store.RunningApps.Count > 0 ? Nothing()
-            : Store.IdleApp is { } app ? Off(app)
-            : W.Hint("Shows models you run with Ollama or LM Studio.", "Get Ollama", () => OpenIn.Url(CommandTool.Ollama.Website));
-        return W.Frame(W.Header("localModels"), body, 5);
-    }
+    protected override UIElement Build() => Build(Room)!;
 
-    private UIElement InMemory()
+    protected override UIElement? Build(Room room)
     {
         var now = DateTime.UtcNow;
+        var header = W.Header("localModels");
+        if (Store.Models.Count == 0) return Empty(room, header);
+        var total = LocalModelsStore.Gigabytes(Store.TotalBytes) + " GB";
         var count = Store.Models.Count;
-        var total = LocalModelsStore.Gigabytes(Store.TotalBytes);
-        return M.Ends(W.Stack(5, [.. Store.Models.Take(2).Select(m => Block(m, now))]),
-            count < 2 ? null : W.Quiet(count > 2 ? $"+{count - 2} more, {total} GB" : $"{total} GB in all"));
+        var first = Store.Models[0];
+        if (room == Room.Small)
+        {
+            var words = count == 1
+                ? W.Stack(7, W.Stack(0, M.Tip(W.Strong(first.Name), first.Name), Left(first, now)), Unload(first))
+                : W.Stack(3, [.. Store.Models.Take(count > 2 ? 2 : count).Select(m => M.Tip(W.Split(W.Strong(m.Name), W.Number(LocalModelsStore.Gigabytes(m.Bytes))), m.Name)), count > 2 ? W.Quiet($"+{count - 2} more") : null]);
+            return W.Frame(header, M.Ends(M.Big(total, count == 2 ? "in memory" : null, 32, 132), words), 8);
+        }
+        if (room == Room.Medium)
+        {
+            var most = count > 3 ? 2 : 3;
+            var rows = Store.Models.Take(most).Select(m => (UIElement)Block(m, now, 12)).ToList();
+            return W.Frame(header, M.Sides(110, 20, M.Ends(M.Big(total, "in memory", 32, 110), W.Quiet(count == 1 ? "1 model loaded" : $"{count} models loaded")),
+                M.Ends(M.Share(36, rows), count > most ? W.Quiet($"+{count - most} more") : null)), 8);
+        }
+        var top = W.Stack(0, W.Split(M.Big(total, count == 1 ? "1 model in memory" : $"{count} models in memory", 38, 220)), M.Down(10, Parts()), M.Rule(14, 4));
+        DockPanel.SetDock(top, Dock.Top);
+        var shown = count > 4 ? 3 : count;
+        var list = M.Share(count < 3 ? 60 : 46, Store.Models.Take(shown).Select(m => Block(m, now, 13)).Append<UIElement?>(count > shown ? M.Middle(W.Quiet($"+{count - shown} more, {LocalModelsStore.Gigabytes(Store.Models.Skip(shown).Sum(m => m.Bytes))} GB")) : null).OfType<UIElement>());
+        return W.Frame(header, M.Ends(new DockPanel { Children = { top, list } }, Apps()), 10);
     }
 
-    private UIElement Block(LocalModel m, DateTime now)
+    /// <summary>How the memory is shared out, biggest first.</summary>
+    private Grid Parts()
     {
-        var stuck = Store.Stuck == m.Id;
-        var second = stuck ? "still loaded" : LocalModelsStore.Remaining(m, now);
-        var facts = W.Stack(0, W.Number(LocalModelsStore.Gigabytes(m.Bytes) + " GB"), second == null ? null : Ui.Text(second, 9.5, stuck ? Ui.Alert : Ui.Secondary));
-        UIElement end = Store.Unloading.Contains(m.Id) ? W.PulsingDot() : Confirm("unload " + m.Id, "Unload", () => Store.Unload(m), tip: "Free this memory. It loads again the next time it's used.");
-        return W.Stack(0, M.Tip(W.Strong(m.Name), m.Name), W.Split(M.Middle(facts), end));
+        var g = new Grid { Height = 6 };
+        var i = 0;
+        foreach (var m in Store.Models.Take(6))
+        {
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(m.Bytes, Store.TotalBytes * 0.03) + 1, GridUnitType.Star) });
+            var part = new Border { Background = Ui.White(Math.Max(0.2, 0.92 - i * 0.24)), CornerRadius = new CornerRadius(3), Margin = new Thickness(i > 0 ? 3 : 0, 0, 0, 0), ToolTip = m.Name };
+            Grid.SetColumn(part, i++);
+            g.Children.Add(part);
+        }
+        return g;
     }
 
-    private UIElement Nothing()
+    /// <summary>Whether the two apps are there, at the bottom of the large shape.</summary>
+    private StackPanel Apps() => W.Stack(5, [M.Rule(0, 4), .. LocalModelsStore.Apps.Where(Store.States.ContainsKey).Select(a =>
     {
-        var icon = Icons.Make("moon", 20, Ui.Secondary);
-        icon.HorizontalAlignment = HorizontalAlignment.Left;
-        var apps = Store.RunningApps;
-        return M.Middle(W.Stack(4, icon, W.Strong("Nothing loaded"), W.Wrapped($"{string.Join(" and ", apps.Select(LocalModelsStore.Title))} {(apps.Count == 1 ? "is" : "are")} ready", 10.5, Ui.Secondary, 2)));
+        var state = Store.States[a];
+        var port = a == LocalApp.Ollama ? Store.Ports.Ollama : Store.Ports.LmStudio;
+        var words = state switch { LocalAppState.Running => $"running on port {port}", LocalAppState.NotRunning => "not running", LocalAppState.Refused => "asks for a token", _ => "not installed" };
+        return W.Split(W.Line(8, W.Dot(state == LocalAppState.Running ? Ui.White(0.9) : Ui.Tertiary), W.Body(LocalModelsStore.Title(a))), W.Quiet(words));
+    })]);
+
+    private UIElement? Left(LocalModel m, DateTime now) => Store.Stuck == m.Id ? Ui.Text("still loaded", 10.5, Ui.Alert) : LocalModelsStore.Remaining(m, now) is { } words ? W.Quiet(words == "stays" ? "stays loaded" : words) : null;
+
+    private UIElement Unload(LocalModel m) => Store.Unloading.Contains(m.Id) ? W.PulsingDot() : Confirm("unload " + m.Id, "Unload", () => Store.Unload(m), tip: "Free this memory. It loads again the next time it's used.");
+
+    private UIElement Block(LocalModel m, DateTime now, double size)
+    {
+        var facts = W.Line(0, W.Number(LocalModelsStore.Gigabytes(m.Bytes) + " GB"), Left(m, now) is { } left ? W.Line(0, W.Quiet(",  "), left) : null);
+        return M.Middle(W.Split(W.Stack(1, M.Tip(Ui.Text(m.Name, size, null, FontWeights.SemiBold), m.Name), facts), Unload(m)));
     }
 
-    private UIElement Off(LocalApp app)
+    private UIElement Empty(Room room, FrameworkElement header)
     {
+        UIElement Ask(string icon, string title, string detail, string? button = null, Action? onClick = null) => M.Ask(room, header, icon, title, detail, button, onClick);
+        if (Store.States.Count == 0) return Ask("database", "Checking", "Looking for Ollama and LM Studio");
+        if (Store.RunningApps is { Count: > 0 } apps) return Ask("moon", "Nothing loaded", $"{string.Join(" and ", apps.Select(LocalModelsStore.Title))} {(apps.Count == 1 ? "is" : "are")} ready. A model shows up here when it's in memory.");
+        if (Store.IdleApp is not { } app) return Ask("database", "No local models", "Shows models you run with Ollama or LM Studio, and how much memory they take.", "Get Ollama", () => OpenIn.Url(CommandTool.Ollama.Website));
         var program = Store.Programs.GetValueOrDefault(app);
-        if (Store.States[app] == LocalAppState.Refused) return W.Hint("LM Studio's server asks for a token, which this widget can't send.");
-        if (app == LocalApp.LmStudio) return W.Hint("LM Studio's local server is off, or older than 0.4.", program == null ? null : "Open", () => Open(program!));
-        return program == null ? W.Hint("Ollama isn't running. Start it with \"ollama serve\" in a terminal.") : W.Hint("Ollama isn't running.", "Open Ollama", () => Open(program));
+        if (Store.States[app] == LocalAppState.Refused) return Ask("lock", "LM Studio is locked", "Its server asks for a token, which this widget can't send.");
+        if (app == LocalApp.LmStudio) return Ask("database", "LM Studio is off", "Its local server is off, or older than 0.4.", program == null ? null : "Open", () => Open(program!));
+        return program == null ? Ask("database", "Ollama is off", "Start it with \"ollama serve\" in a terminal.") : Ask("database", "Ollama is off", "Open it to see which models are in memory.", "Open Ollama", () => Open(program));
     }
 
     /// <summary>File Explorer starts it, as a double-click would: Shell.Run stops what it started itself when the time is up.</summary>

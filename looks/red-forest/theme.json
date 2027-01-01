@@ -1,0 +1,16 @@
+{
+ "name": "Red Forest",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "228,112,58",
+ "rain": false,
+ "order": 68,
+ "photo": {
+  "title": "Red Forest (Unsplash)",
+  "artist": "Konstantin Dyadyun",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/50hhiZf9vI0"
+ },
+ "credit": "Photo by Konstantin Dyadyun on Unsplash, https://unsplash.com/photos/50hhiZf9vI0 Cropped, sharpened and made to move."
+}

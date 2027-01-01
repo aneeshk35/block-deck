@@ -19,7 +19,7 @@ internal static class DeskNative
     [DllImport("kernel32.dll")] private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
 
     public static GlassWidgets.Features.Desk.PcBattery? PcBattery() =>
-        GetSystemPowerStatus(out var s) ? GlassWidgets.Features.Desk.Batteries.Pc(s.Line, s.Flag, s.Percent) : null;
+        GetSystemPowerStatus(out var s) ? GlassWidgets.Features.Desk.Batteries.Pc(s.Line, s.Flag, s.Percent, s.Left) : null;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DEVPROPKEY { public Guid Set; public uint Id; }

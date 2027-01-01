@@ -16,15 +16,23 @@
     <RootNamespace>GlassWidgets.Windows</RootNamespace>
     <ApplicationIcon>App\AppIcon.ico</ApplicationIcon>
     <ApplicationManifest>App\app.manifest</ApplicationManifest>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>BlockDeck</Product>
     <Company>BlockDeck</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The pixel lettering of the text widgets, drawn for BlockDeck. -->
+    <Resource Include="Features\Text\BlockDeckPixel.ttf" />
+    <Resource Include="Features\Text\calendar.png" />
     <ProjectReference Include="..\GlassLink.Core\GlassLink.Core.csproj" />
     <ProjectReference Include="..\GlassWidgets.Core\GlassWidgets.Core.csproj" />
     <!-- Sign-in pages for AI limits and Schoolwork, shown by the Edge engine that comes with Windows. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The page of the Lantern Room widget, built by app/lantern-room. -->
+    <EmbeddedResource Include="..\lantern-room\built\*" LogicalName="lantern/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\lantern-room\stills\*-*.jpg" LogicalName="lantern/stills/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

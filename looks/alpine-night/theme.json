@@ -1,0 +1,16 @@
+{
+ "name": "Alpine Night",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "85,130,215",
+ "rain": false,
+ "order": 76,
+ "photo": {
+  "title": "Alpine Night (Unsplash)",
+  "artist": "Alex K",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/con0IJVoI5A"
+ },
+ "credit": "Photo by Alex K on Unsplash, https://unsplash.com/photos/con0IJVoI5A Cropped, sharpened and made to move."
+}

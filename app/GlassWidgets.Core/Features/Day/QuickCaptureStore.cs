@@ -29,7 +29,8 @@ public sealed class QuickCaptureStore : WidgetStore
         _path = path ?? AppPaths.File("notes.json");
         if (!sample) return;
         Loaded = true;
-        Notes = [.. new[] { "Ask about the poster size", "Book the room for Thursday", "Try the slower intro", "Return the library books" }.Select((t, i) => new Note(Guid.NewGuid(), t, DateTime.UtcNow.AddHours(-i)))];
+        Notes = [.. new[] { "Ask about the poster size", "Book the room for Thursday", "Try the slower intro", "Return the library books", "Name idea: Harbor",
+            "The talk should open with the map, then the three numbers, and only then the plan for next year", "Ask Maya which camera she took to Lisbon", "Water the plants on Sunday", "Oat milk, lemons, rice" }.Select((t, i) => new Note(Guid.NewGuid(), t, DateTime.UtcNow.AddMinutes(-i * i * 55)))];
     }
 
     /// <summary>Only until the file has been read once; after that this copy is the newest there is.</summary>

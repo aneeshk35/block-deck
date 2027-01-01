@@ -24,7 +24,8 @@ public sealed class JanitorStore : WidgetStore
         Looked = true;
         var start = DateTime.UtcNow.AddHours(-3).ToFileTimeUtc();
         Leftovers = [new(new(501, start), "vite", "storefront", @"C:\Program Files\nodejs\node.exe", 412_000_000), new(new(502, start), "chrome-headless-shell", "", @"C:\Users\you\AppData\Local\ms-playwright\chrome-headless-shell.exe", 318_000_000),
-            new(new(503, start), "mcp-server", "api-server", @"C:\Program Files\nodejs\node.exe", 96_000_000)];
+            new(new(503, start), "mcp-server", "api-server", @"C:\Program Files\nodejs\node.exe", 96_000_000), new(new(504, start), "esbuild", "docs-site", @"C:\code\docs-site\node_modules\esbuild.exe", 41_000_000),
+            new(new(505, start), "postgres", "api-server", @"C:\Program Files\PostgreSQL\bin\postgres.exe", 88_000_000, Kept.Service)];
     }
 
     public List<Leftover> Leftovers { get; private set; } = [];

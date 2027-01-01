@@ -54,7 +54,7 @@ internal sealed class NowPlayingStore : WidgetStore
     /// <summary>The song Artwork belongs to. UI thread.</summary>
     private string _artKeyShown = "";
 
-    public NowPlayingStore(bool sample) : base(sample, "nowPlaying", "vinyl")
+    public NowPlayingStore(bool sample) : base(sample, "nowPlaying", "lanternRoom")
     {
         if (!sample) return;
         Track = new MediaTrack("Spotify.exe", "Paper Lanterns", "The Night Ferries", "Harbour Lights", 214, 86, true, 1, DateTime.UtcNow);
@@ -168,8 +168,8 @@ internal sealed class NowPlayingStore : WidgetStore
             using var stop = new CancellationTokenSource(Patience);
             await stream.CopyToAsync(copy, stop.Token);
             copy.Position = 0;
-            // Twice the 164 points of the simple widget, for sharp screens.
-            return DeskImages.Read(copy, 336);
+            // Twice the 198 points of the big cover, for sharp screens.
+            return DeskImages.Read(copy, 400);
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or TimeoutException or IOException or OperationCanceledException or InvalidOperationException or UnauthorizedAccessException) { return null; }
     }
@@ -239,6 +239,9 @@ internal sealed class NowPlayingStore : WidgetStore
         _ = Task.Delay(200).ContinueWith(_ => { _soon = 0; RefreshNow(); }, TaskScheduler.Default);
     }
 
+    /// <summary>For tests: a song that nobody plays. The store must not be started.</summary>
+    internal void Pretend(MediaTrack? track, ImageSource? art) => Publish(() => (Track, Artwork, Loaded) = (track, art, true));
+
     // ---- Buttons. UI thread.
 
     public void PlayPause()
@@ -294,57 +297,134 @@ internal sealed class NowPlayingStore : WidgetStore
 
 internal sealed class NowPlayingView(NowPlayingStore store) : FeatureView<NowPlayingStore>(store)
 {
-    protected override TimeSpan? Tick => Store.Track?.Playing == true && !Store.IsSample ? TimeSpan.FromSeconds(1) : null;
+    protected override TimeSpan? Tick => Room != Room.Small && Store.Track?.Playing == true && !Store.IsSample ? TimeSpan.FromSeconds(1) : null;
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Medium);
+
+    protected override UIElement Build(Room room)
     {
         if (Store.Track is not { } t)
-        {
-            var (title, detail) = !Store.Loaded ? ("One moment…", (string?)null) : Store.Unavailable ? ("Not available", "Windows' media controls didn't answer on this PC.") : ("Nothing playing", "Play something in Spotify, your browser or another player.");
-            return W.Frame(W.Header("nowPlaying"), W.Empty("music", title, detail));
-        }
-        var art = DeskImages.Tile(Store.Artwork, 14, "music", 22);
-        art.Width = art.Height = 112;
-        art.VerticalAlignment = VerticalAlignment.Center;
-        art.BorderBrush = Ui.White(0.12);
-        art.BorderThickness = new Thickness(0.5);
-        art.Margin = new Thickness(0, 0, 14, 0);
+            return !Store.Loaded ? DeskPieces.Note(room, "nowPlaying", "music", "One moment…")
+                : Store.Unavailable ? DeskPieces.Note(room, "nowPlaying", "music", "Not available", "Windows' media controls didn't answer on this PC.")
+                : DeskPieces.Note(room, "nowPlaying", "music", "Nothing playing", "Play something in Spotify, your browser or another player.");
+        return room switch { Room.Small => Small(t), Room.Medium => Medium(t), _ => Large(t) };
+    }
 
-        var title2 = Ui.Text(t.Title, 14, null, FontWeights.SemiBold);
-        title2.ToolTip = t.Title;
-        var artist = Ui.Text(t.Artist.Length > 0 ? t.Artist : t.Album, 12, Ui.Secondary);
-        artist.Height = 17;
-        var position = t.LivePosition(DateTime.UtcNow);
-        var known = t.Duration > 0;
-        // Without a length there's nothing to be a part of: only the time so far.
-        var bar = W.MeterBar(known ? position / t.Duration : 0, 3);
-        var times = W.Split(Small(Format.Clock(position)), known ? Small("-" + Format.Clock(Math.Max(0, t.Duration - position))) : null);
-        var controls = W.Line(22, Key("previous", "Previous", 13, Store.Previous, t.CanPrevious), Key(t.Playing ? "pause" : "play", t.Playing ? "Pause" : "Play", 17, Store.PlayPause, t.CanToggle), Key("next", "Next", 13, Store.Next, t.CanNext));
-        controls.HorizontalAlignment = HorizontalAlignment.Center;
+    private static string By(MediaTrack t) => t.Artist.Length > 0 ? t.Artist : t.Album;
 
+    /// <summary>The cover is the widget. One button, because that's what a glance leads to.</summary>
+    private Grid Small(MediaTrack t)
+    {
+        var art = DeskImages.Tile(Store.Artwork, 25, "music", 44);
+        var title = Ui.Text(t.Title, 14, null, FontWeights.SemiBold, Ui.Display);
+        title.ToolTip = t.Title;
+        var words = W.Stack(0, title, By(t) is { Length: > 0 } by ? Ui.Text(by, 11, Ui.White(0.78)) : null);
+        (words.VerticalAlignment, words.Margin) = (VerticalAlignment.Bottom, new Thickness(14, 0, 14, 14));
+        var play = W.Flat(Icons.Make(t.Playing ? "pause" : "play", 13), Store.PlayPause, t.Playing ? "Pause" : "Play");
+        (play.Width, play.Height, play.IsEnabled, play.ToolTip) = (32, 32, t.CanToggle, t.Playing ? "Pause" : "Play");
+        var spot = new Border { Child = play, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(105, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 12, 12, 0) };
+        return DeskPieces.Bleed(art, DeskPieces.Shade(), words, spot);
+    }
+
+    private Grid Medium(MediaTrack t)
+    {
+        var art = Cover(132, 14, 26);
+        art.Margin = new Thickness(0, 0, 16, 0);
         var header = W.HeaderNamed(MediaTrack.AppName(t.AppId) ?? "Now playing", "music");
-        var words = new DockPanel { Height = 126, VerticalAlignment = VerticalAlignment.Center };
-        var bottom = W.Stack(3, bar, times, controls);
+        var words = new DockPanel();
+        var bottom = W.Stack(3, Progress(t), Controls(t, 1));
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
         words.Children.Add(header);
         words.Children.Add(bottom);
-        var middle = W.Stack(2, title2, artist);
+        var title = Ui.Text(t.Title, 15, null, FontWeights.SemiBold, Ui.Display);
+        title.ToolTip = t.Title;
+        var middle = W.Stack(1, title, By(t) is { Length: > 0 } by ? Ui.Text(by, 12, Ui.Secondary) : null);
         middle.VerticalAlignment = VerticalAlignment.Center;
         words.Children.Add(middle);
-
         var all = new DockPanel();
         all.Children.Add(art);
         all.Children.Add(words);
-        return all;
+        return new Grid { Children = { Glow(), all } };
     }
 
-    private static TextBlock Small(string t) => W.Number(t, 9.5, Ui.Tertiary);
+    /// <summary>Like a player on a phone: the cover, the song, where it is, and big buttons.</summary>
+    private Grid Large(MediaTrack t)
+    {
+        var art = Cover(198, 16, 42);
+        art.HorizontalAlignment = HorizontalAlignment.Center;
+        var title = Ui.Text(t.Title, 19, null, FontWeights.SemiBold, Ui.Display);
+        title.ToolTip = t.Title;
+        // The album too, unless it only repeats the song's name.
+        var by = string.Join(" · ", new[] { t.Artist, t.Album }.Where(x => x.Length > 0 && x != t.Title).Distinct());
+        var artist = by.Length > 0 ? Ui.Text(by, 12.5, Ui.Secondary) : null;
+        if (artist != null) artist.ToolTip = by;
+        var player = MediaTrack.AppName(t.AppId) is { } app ? W.Quiet(app) : null;
+        if (player != null) (player.VerticalAlignment, player.Margin) = (VerticalAlignment.Top, new Thickness(0, 8, 0, 0));
+        var names = W.Split(W.Stack(1, title, artist), player);
+        if (player != null) ((FrameworkElement)names.Children[0]).VerticalAlignment = VerticalAlignment.Top;
+        var bottom = W.Stack(0, names, Progress(t), Controls(t, 1.5));
+        ((FrameworkElement)bottom.Children[1]).Margin = new Thickness(0, 10, 0, 0);
+        ((FrameworkElement)bottom.Children[2]).Margin = new Thickness(0, 2, 0, 0);
+        bottom.VerticalAlignment = VerticalAlignment.Bottom;
+        art.VerticalAlignment = VerticalAlignment.Top;
+        return new Grid { Children = { Glow(), art, bottom } };
+    }
+
+    private Border Cover(double side, double radius, double icon)
+    {
+        var art = DeskImages.Tile(Store.Artwork, radius, "music", icon);
+        (art.Width, art.Height, art.BorderBrush, art.BorderThickness) = (side, side, Ui.White(0.14), new Thickness(0.5));
+        return art;
+    }
+
+    private (ImageSource Of, ImageSource Soft)? _glow;
+
+    /// <summary>The cover's colors, very soft, shining through the glass. Made once for each cover.</summary>
+    private Border Glow()
+    {
+        var glow = new Border { Margin = new Thickness(-16), CornerRadius = new CornerRadius(25), IsHitTestVisible = false };
+        if (Store.Artwork is not { } art) return glow;
+        if (_glow?.Of != art) _glow = (art, Softened(art));
+        glow.Background = new ImageBrush(_glow.Value.Soft) { Stretch = Stretch.UniformToFill, Opacity = 0.34 };
+        return glow;
+    }
+
+    private static RenderTargetBitmap Softened(ImageSource art)
+    {
+        // Bigger than what's kept, so the blur doesn't fade towards the edges.
+        var picture = new System.Windows.Shapes.Rectangle { Width = 96, Height = 96, Fill = new ImageBrush(art) { Stretch = Stretch.UniformToFill }, Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 26, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } };
+        var frame = new Canvas { Width = 48, Height = 48, ClipToBounds = true, Children = { picture } };
+        Canvas.SetLeft(picture, -24);
+        Canvas.SetTop(picture, -24);
+        frame.Measure(new Size(48, 48));
+        frame.Arrange(new Rect(0, 0, 48, 48));
+        var soft = new RenderTargetBitmap(48, 48, 96, 96, PixelFormats.Pbgra32);
+        soft.Render(frame);
+        soft.Freeze();
+        return soft;
+    }
+
+    private static StackPanel Progress(MediaTrack t)
+    {
+        var position = t.LivePosition(DateTime.UtcNow);
+        var known = t.Duration > 0;
+        static TextBlock Time(string s) => W.Number(s, 9.5, Ui.White(0.45));
+        // Without a length there's nothing to be a part of: only the time so far.
+        return W.Stack(3, W.MeterBar(known ? position / t.Duration : 0, 4), W.Split(Time(Format.Clock(position)), known ? Time("-" + Format.Clock(Math.Max(0, t.Duration - position))) : null));
+    }
+
+    private StackPanel Controls(MediaTrack t, double k)
+    {
+        var all = W.Line(22 * k, Key("previous", "Previous", 13 * k, Store.Previous, t.CanPrevious), Key(t.Playing ? "pause" : "play", t.Playing ? "Pause" : "Play", 18 * k, Store.PlayPause, t.CanToggle), Key("next", "Next", 13 * k, Store.Next, t.CanNext));
+        all.HorizontalAlignment = HorizontalAlignment.Center;
+        return all;
+    }
 
     private static Button Key(string icon, string tip, double size, Action onClick, bool enabled)
     {
         var b = W.Flat(Icons.Make(icon, size), onClick, tip);
-        (b.Width, b.Height, b.ToolTip, b.IsEnabled) = (28, 24, tip, enabled);
+        (b.Width, b.Height, b.ToolTip, b.IsEnabled) = (Math.Max(28, size * 1.8), Math.Max(24, size * 1.35), tip, enabled);
         AutomationProperties.SetName(b, tip);
         return b;
     }

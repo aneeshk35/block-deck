@@ -137,6 +137,7 @@ internal sealed class AgentStoresSelfTest : SelfTest
         Check(Tick(3000) == 15 && Tick(605) == 5 && Tick(20) == 1 && CacheCountdownStore.Ticks(new CacheCountdownStore.Phase.None()) == null, "ticks only as often as it shows");
         var s = Told(new CacheCountdownStore(false), S("x", tool: AgentTool.Codex) with { LastRequest = Now }, warm, S("b") with { LastRequest = Ago(900), CacheLife = TimeSpan.FromMinutes(5) });
         Equal(s.Session?.Id, "a", "the Claude session used last");
+        Check(s.Others(Now) is [{ Session.Id: "b", Phase: CacheCountdownStore.Phase.Cold }], "and the others, without Codex");
     }
 
     private void Downloading()

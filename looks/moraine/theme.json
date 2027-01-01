@@ -1,0 +1,16 @@
+{
+ "name": "Turquoise Lake",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "81,200,215",
+ "rain": false,
+ "order": 74,
+ "photo": {
+  "title": "Turquoise Lake (Unsplash)",
+  "artist": "Connor Jolley",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/y1-jwAqBAoo"
+ },
+ "credit": "Photo by Connor Jolley on Unsplash, https://unsplash.com/photos/y1-jwAqBAoo Cropped, sharpened and made to move."
+}

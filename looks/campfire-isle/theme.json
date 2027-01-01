@@ -1,0 +1,16 @@
+{
+ "name": "Campfire Island",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "212,165,133",
+ "rain": false,
+ "order": 84,
+ "photo": {
+  "title": "Campfire Island (Unsplash)",
+  "artist": "Lukas Seitz",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/qDz2tnhMU0s"
+ },
+ "credit": "Photo by Lukas Seitz on Unsplash, https://unsplash.com/photos/qDz2tnhMU0s Cropped, sharpened and made to move."
+}

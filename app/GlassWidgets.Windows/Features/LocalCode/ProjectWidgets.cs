@@ -28,6 +28,34 @@ internal sealed class WorktreesView(WorktreesStore store) : FeatureView<Worktree
         return W.Frame(W.HeaderNamed("Worktrees", "branch", Store.Safe > 0 ? W.Quiet($"{Store.Safe} safe to delete") : null), body, 7);
     }
 
+    /// <summary>Small: how many can go. Large: a strip of numbers and two lines for each worktree.</summary>
+    protected override UIElement? Build(Room room)
+    {
+        if (room == Room.Medium) return null;
+        var header = W.HeaderNamed("Worktrees", "branch");
+        if (ProjectFolders.NotReady(Store.Scan, room, "worktrees") is { } wait) return W.Frame(header, wait);
+        var scan = Store.Scan!;
+        if (Store.Linked == 0)
+            return W.Frame(header, CodeRooms.State(room, scan.Caveat != null ? "question" : scan.Unseen > 0 ? "folder" : "check", scan.Caveat ?? "No extra worktrees", Store.Note.Text ?? (scan.LeftOut is { } left ? left + "." : $"Looked in {scan.Projects}.")));
+        if (room == Room.Small)
+        {
+            var lights = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
+            foreach (var r in Store.Rows.Where(r => !r.IsMain).Take(16)) { var i = Icons.Make(r.Agent ? "robot" : r.Verdict.Safe ? "check" : "branch", 13, r.Verdict.Safe ? Ui.Primary : Ui.Tertiary); i.Margin = new Thickness(0, 0, 9, 6); i.ToolTip = $"{r.Name}, {r.Verdict.Text}"; lights.Children.Add(i); }
+            return Store.Safe > 0 ? CodeRooms.Small(header, lights, CodeRooms.Hero($"{Store.Safe}", $"of {Store.Linked}"), "safe to delete", Store.Note.Text ?? $"{Store.Linked - Store.Safe} still needed")
+                : CodeRooms.Small(header, lights, CodeRooms.Hero($"{Store.Linked}"), Store.Linked == 1 ? "worktree in use" : "worktrees in use", Store.Note.Text ?? "Nothing to clean up");
+        }
+        var note = Store.Note.Text ?? scan.Caveat ?? scan.LeftOut;
+        var stats = CodeRooms.Stats(($"{Store.Safe}", "safe to delete", false), ($"{Store.Rows.Count(r => r.Agent)}", "with an agent", false), ($"{Store.Rows.Count(r => !r.IsMain && !r.Agent && !r.Verdict.Safe)}", "still needed", false));
+        return CodeRooms.Page(header, stats, CodeRooms.List(Store.Rows, CodeRooms.LargeBody - CodeRooms.StatsRoom, _page, p => { _page = p; Rebuild(); }, Tall, Row, note, Store.Note is { Text: not null, Alert: true },
+            note != null && Store.Note.Text == null ? () => LocalParts.ShowOptions("worktrees") : null));
+    }
+
+    private FrameworkElement Tall(WorktreeRow r) => CodeRooms.Tall(CodeRooms.Icon(IconOf(r)), r.Name, $"{r.Repo} · {r.Verdict.Text}", () => { if (!Store.IsSample) OpenIn.Editor(r.Path); }, TipOf(r), !r.IsMain, right: ActionOf(r));
+
+    private static string IconOf(WorktreeRow r) => r.Agent ? "robot" : r.IsMain ? "home" : r.Verdict.Safe ? "check" : "branch";
+    private static string TipOf(WorktreeRow r) => $"{r.Name}\n{CodePath.Tidy(r.Path, AppPaths.Home)}\n{r.Verdict.Text}";
+    private UIElement? ActionOf(WorktreeRow r) => Store.IsRemoving(r) ? W.Quiet("Removing") : r.Verdict.Safe ? Confirm("remove." + r.Path, "Remove", () => Store.Remove(r)) : null;
+
     private FrameworkElement Row(WorktreeRow r)
     {
         var name = CodePath.Short(r.Name, 24);
@@ -35,9 +63,8 @@ internal sealed class WorktreesView(WorktreesStore store) : FeatureView<Worktree
         var detail = name.Length + r.Repo.Length + r.Verdict.Text.Length <= (r.Verdict.Safe ? 36 : 46) ? r.Repo : null;
         var verdict = W.Quiet(r.Verdict.Text);
         verdict.MaxWidth = 170;
-        return W.Row(name, detail, Mark.Of(r.Agent ? "robot" : r.IsMain ? "home" : r.Verdict.Safe ? "check" : "branch"), strong: !r.IsMain, onClick: () => { if (!Store.IsSample) OpenIn.Editor(r.Path); },
-            tip: $"{r.Name}\n{CodePath.Tidy(r.Path, AppPaths.Home)}\n{r.Verdict.Text}",
-            trailing: [verdict, Store.IsRemoving(r) ? W.Quiet("Removing") : r.Verdict.Safe ? Confirm("remove." + r.Path, "Remove", () => Store.Remove(r)) : null]);
+        return W.Row(name, detail, Mark.Of(IconOf(r)), strong: !r.IsMain, onClick: () => { if (!Store.IsSample) OpenIn.Editor(r.Path); },
+            tip: TipOf(r), trailing: [verdict, ActionOf(r)]);
     }
 }
 
@@ -61,6 +88,28 @@ internal sealed class UnpushedView(UnpushedStore store) : FeatureView<UnpushedSt
             LocalParts.Rows(Store.Rows, _page, p => { _page = p; Rebuild(); }, Row, note, noteAction: note == null ? null : () => LocalParts.ShowOptions("unpushed")), 7);
     }
 
+    /// <summary>Small: how many projects, and the oldest. Large: what it adds up to, and two lines for each.</summary>
+    protected override UIElement? Build(Room room)
+    {
+        if (room == Room.Medium) return null;
+        var header = W.HeaderNamed("Unpushed work", "cloud");
+        if (ProjectFolders.NotReady(Store.Scan, room, "unpushed") is { } wait) return W.Frame(header, wait);
+        var scan = Store.Scan!;
+        if (Store.Rows.Count == 0)
+            return W.Frame(header, CodeRooms.State(room, scan.Caveat != null ? "question" : scan.Unseen > 0 ? "folder" : "check", scan.Caveat ?? (scan.Unseen > 0 ? "Nothing to push here" : "Everything is pushed"), scan.LeftOut is { } left ? left + "." : scan.Caveat == null ? $"Looked in {scan.Projects}." : null));
+        var oldest = Store.Rows[0];
+        var age = oldest.Since is { } since ? DateText.Short(since) : null;
+        if (room == Room.Small)
+            return CodeRooms.Small(header, null, CodeRooms.Hero($"{Store.Rows.Count}"), Store.Rows.Count == 1 ? oldest.Title : "projects to push", Store.Rows.Count == 1 ? oldest.Detail : age == null ? oldest.Title : $"{CodePath.Short(oldest.Title, 14)}, {age} old",
+                open: () => { if (!Store.IsSample) OpenIn.Editor(oldest.Path); }, tip: $"Open {oldest.Title}");
+        var note = scan.Caveat ?? scan.LeftOut;
+        var stats = CodeRooms.Stats(($"{Store.Rows.Count}", "to look at", false), ($"{Store.Rows.Sum(r => r.Changes)}", "files changed", false), ($"{Store.Rows.Sum(r => r.Commits)}", "commits here", false), (age ?? "–", "oldest", false));
+        return CodeRooms.Page(header, stats, CodeRooms.List(Store.Rows, CodeRooms.LargeBody - CodeRooms.StatsRoom, _page, p => { _page = p; Rebuild(); }, Tall, Row, note, noteAction: note == null ? null : () => LocalParts.ShowOptions("unpushed")));
+    }
+
+    private FrameworkElement Tall(UnpushedRow r) => CodeRooms.Tall(CodeRooms.Icon(r.Changes > 0 ? "edit" : r.Commits > 0 ? "upload" : "cloud"), r.Title, r.Detail, () => { if (!Store.IsSample) OpenIn.Editor(r.Path); }, $"{r.Title}\n{CodePath.Tidy(r.Path, AppPaths.Home)}\n{r.Detail}",
+        right: [r.Since is { } since ? W.Number(DateText.Short(since), 12) : null, LocalParts.CopyIcon("Copy the folder's path", r.Path)]);
+
     private FrameworkElement Row(UnpushedRow r) => W.Row(CodePath.Short(r.Title, 24), r.Detail, value: r.Since is { } since ? DateText.Short(since) : null, onClick: () => { if (!Store.IsSample) OpenIn.Editor(r.Path); },
         tip: $"{r.Title}\n{CodePath.Tidy(r.Path, AppPaths.Home)}\n{r.Detail}", trailing: LocalParts.CopyIcon("Copy the folder's path", r.Path));
 }
@@ -71,6 +120,21 @@ internal static class ProjectFolders
     /// <summary>Why the last folder they picked can't be used.</summary>
     private static string? _problem;
     private static double _scrolled;
+
+    /// <summary>Missing for Small and Large, also while the first look isn't done. Null when there are projects to show.</summary>
+    public static UIElement? NotReady(CodeScan? scan, Room room, string kind)
+    {
+        if (scan == null) return CodeRooms.Waiting(room, room == Room.Small ? "Looking" : "Looking through your projects");
+        return scan.Missing switch
+        {
+            CodeScan.Lack.None => null,
+            CodeScan.Lack.Git => CodeRooms.State(room, "download", "Git isn't installed", "This widget asks git about your projects.", CodeRooms.Next("Get Git", () => OpenIn.Url(CommandTool.Git.Website))),
+            CodeScan.Lack.Blocked => CodeRooms.State(room, "lock", "Can't read your projects", $"Windows won't let BlockDeck read “{CodePath.Name(scan.Blocked[0])}”.", CodeRooms.Next("Choose folders", () => LocalParts.ShowOptions(kind))),
+            CodeScan.Lack.Ask => CodeRooms.State(room, "cloud", "Projects in OneDrive", $"Your agents worked in {(scan.Skipped == 1 ? "a folder" : $"{scan.Skipped} folders")} in OneDrive. Looking there can make OneDrive download files.",
+                CodeRooms.Next(scan.Skipped == 1 ? "Include it" : "Include them", () => LocalFolders.Change(c => c with { IncludeCloud = true }))),
+            _ => CodeRooms.State(room, "folderOpen", "Choose your projects", "Projects you open with Claude Code or Codex show up here. You can also add a folder.", CodeRooms.Next("Add a folder", () => { Add(); if (_problem != null) LocalParts.ShowOptions(kind); })),
+        };
+    }
 
     public static UIElement Missing(CodeScan scan, string kind) => scan.Missing switch
     {

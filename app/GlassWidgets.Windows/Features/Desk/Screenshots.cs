@@ -51,6 +51,19 @@ internal sealed class ScreenshotsStore : WidgetStore
 
     public ImageSource? Small(Shot s) => _small.GetValueOrDefault(s.Id);
 
+    private (string Id, ImageSource? Image) _big = ("", null);
+
+    /// <summary>A sharper one for the big preview. Only one is kept; until it's read the small one is shown. UI thread.</summary>
+    public ImageSource? Big(Shot s)
+    {
+        if (_big.Id != s.Id)
+        {
+            _big = (s.Id, null);
+            if (!IsSample && !s.OnlyInCloud) _ = Task.Run(() => { if (DeskImages.ReadFile(s.Path, 1000) is { } image) Publish(() => { if (_big.Id == s.Id) _big = (s.Id, image); }); });
+        }
+        return _big.Image ?? Small(s);
+    }
+
     // ---- Switching on and off. UI thread.
 
     public void Begin()
@@ -64,7 +77,7 @@ internal sealed class ScreenshotsStore : WidgetStore
     public void Stop()
     {
         Save("on", false);
-        Publish(() => { State = ShotsState.Off; Shots = []; _small = []; });
+        Publish(() => { State = ShotsState.Off; Shots = []; _small = []; _big = ("", null); });
         Again();
     }
 
@@ -260,7 +273,7 @@ internal sealed class ScreenshotsStore : WidgetStore
     {
         State = ShotsState.Ready;
         var now = DateTime.UtcNow;
-        double[] minutes = [4, 38, 130, 1500, 2900];
+        double[] minutes = [4, 38, 130, 310, 700, 1500, 1620, 2900, 4400, 5900, 7300, 8800];
         Shots = [.. minutes.Select((m, i) => new Shot($@"C:\Sample\Screenshot {i + 1}.png", now.AddMinutes(-m), now.AddMinutes(-m), 1))];
         for (var i = 0; i < Shots.Count; i++) _small[Shots[i].Id] = Drawn(i);
     }
@@ -268,6 +281,7 @@ internal sealed class ScreenshotsStore : WidgetStore
     /// <summary>A made-up window in grays.</summary>
     private static DrawingImage Drawn(int n)
     {
+        n %= 5;
         static Brush Gray(int v) => new SolidColorBrush(Color.FromRgb((byte)v, (byte)v, (byte)(v + 4)));
         var d = new DrawingGroup();
         using (var dc = d.Open())
@@ -286,36 +300,89 @@ internal sealed class ScreenshotsStore : WidgetStore
 
 internal sealed class ScreenshotsView(ScreenshotsStore store) : FeatureView<ScreenshotsStore>(store)
 {
-    private const int PerPage = 4;
     private int _page;
     private string? _selected, _copied, _newest;
 
     protected override TimeSpan? Tick => TimeSpan.FromSeconds(30);
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Medium);
+
+    protected override UIElement Build(Room room)
     {
         var shots = Store.Shots;
+        var per = room == Room.Large ? 10 : 4;
         // A new one is what the person is after, so go back to the front.
         if (shots.FirstOrDefault()?.Id is var newest && newest != _newest) (_newest, _page, _selected) = (newest, 0, null);
-        _page = Paging.Fix(_page, shots.Count, PerPage);
-        var header = W.Header("screenshots", Store.State == ShotsState.Ready ? DeskPieces.Pager(_page, Paging.Pages(shots.Count, PerPage), p => { _page = p; Rebuild(); }) : null);
-        UIElement body = Store.State switch
+        _page = Paging.Fix(_page, shots.Count, per);
+        var header = W.Header("screenshots", Store.State == ShotsState.Ready ? DeskPieces.Pager(_page, Paging.Pages(shots.Count, per), p => { _page = p; Rebuild(); }) : null);
+        UIElement Note(string icon, string title, string? detail = null, string? button = null) => DeskPieces.Note(room, "screenshots", icon, title, detail, button, Store.Begin);
+        switch (Store.State)
         {
-            ShotsState.Off => W.Hint("Keeps your latest screenshots here to drag, copy or open.", "Show my screenshots", Store.Begin),
-            ShotsState.Loading => W.Hint("Looking for your screenshots…"),
-            ShotsState.Denied => W.Hint("Windows isn't letting this app open the folder your screenshots go to.", "Check again", Store.Begin),
-            ShotsState.Missing => W.Hint("That folder can't be opened. It may have been moved or be on a drive that isn't connected.", "Check again", Store.Begin),
-            _ when shots.Count == 0 => W.Hint(Store.Chosen.Length > 0 ? "No pictures in the folder you chose yet. New ones show up here." : "No screenshots yet. Press Win + Print Screen, or Win + Shift + S, and it shows up here."),
-            _ => Tray(Paging.Slice(shots, _page, PerPage)),
-        };
-        return W.Frame(header, body);
+            case ShotsState.Off: return Note("picture", "Your latest screenshots", "They stay here to drag, copy or open.", "Show my screenshots");
+            case ShotsState.Loading: return Note("picture", "Looking for your screenshots…");
+            case ShotsState.Denied: return Note("lock", "Can't open the folder", "Windows isn't letting this app open the folder your screenshots go to.", "Check again");
+            case ShotsState.Missing: return Note("folder", "The folder is missing", "It may have been moved or be on a drive that isn't connected.", "Check again");
+        }
+        if (shots.Count == 0) return Note("picture", "No screenshots yet", Store.Chosen.Length > 0 ? "New pictures in the folder you chose show up here." : "Press Win + Print Screen, or Win + Shift + S, and it shows up here.");
+        if (room == Room.Small) return Small(shots[0]);
+        var shown = Paging.Slice(shots, _page, per);
+        return W.Frame(header, room == Room.Large ? Large(shown) : Tray(shown), room == Room.Large ? 10 : 8);
     }
+
+    /// <summary>The newest one fills the square. A click copies it, a drag carries it out.</summary>
+    private Grid Small(Shot shot)
+    {
+        var tile = Tile(shot, true, 25);
+        (tile.BorderBrush, tile.BorderThickness) = (Ui.White(0.14), new Thickness(0.5));
+        var title = Ui.Text(Store.Problem ?? (_copied == shot.Id ? "Copied" : "Screenshot"), 14, Store.Problem != null ? Ui.Alert : Ui.Primary, FontWeights.SemiBold, Ui.Display);
+        var words = W.Stack(0, title, Ui.Text(Age(shot), 11, Ui.White(0.78)));
+        (words.VerticalAlignment, words.Margin, words.IsHitTestVisible) = (VerticalAlignment.Bottom, new Thickness(14, 0, 14, 14), false);
+        return DeskPieces.Bleed(tile, DeskPieces.Shade(), words);
+    }
+
+    /// <summary>One big preview with what can be done with it, and the others below.</summary>
+    private DockPanel Large(List<Shot> shown)
+    {
+        const int across = 5;
+        var current = shown.Find(s => s.Id == _selected) ?? shown[0];
+        var all = new DockPanel();
+        if (shown.Count > 1)
+        {
+            var tiles = new Grid();
+            for (var i = 0; i < across; i++)
+            {
+                if (i > 0) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                tiles.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            for (var i = 0; i < shown.Count; i++)
+            {
+                if (i % across == 0) tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(i == 0 ? 40 : 48) });
+                var tile = Tile(shown[i], shown[i].Id == current.Id, 7);
+                (tile.Height, tile.VerticalAlignment) = (40, VerticalAlignment.Bottom);
+                Grid.SetColumn(tile, i % across * 2);
+                Grid.SetRow(tile, i / across);
+                tiles.Children.Add(tile);
+            }
+            DockPanel.SetDock(tiles, Dock.Bottom);
+            all.Children.Add(tiles);
+        }
+        var footer = Footer(current);
+        footer.Margin = new Thickness(0, 10, 0, shown.Count > 1 ? 10 : 0);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        all.Children.Add(footer);
+        var big = Tile(current, true, 12, Store.Big(current));
+        (big.BorderBrush, big.BorderThickness) = (Ui.White(0.14), new Thickness(0.5));
+        all.Children.Add(big);
+        return all;
+    }
+
+    private static string Age(Shot shot) { var age = Screenshots.Age(shot.Taken, DateTime.UtcNow); return char.ToUpperInvariant(age[0]) + age[1..]; }
 
     private UIElement Tray(List<Shot> shown)
     {
         var current = shown.Find(s => s.Id == _selected) ?? shown[0];
-        var tiles = new Grid { Height = 70 };
-        for (var i = 0; i < PerPage; i++)
+        var tiles = new Grid { Height = 78 };
+        for (var i = 0; i < 4; i++)
         {
             if (i > 0) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
             tiles.ColumnDefinitions.Add(new ColumnDefinition());
@@ -324,20 +391,23 @@ internal sealed class ScreenshotsView(ScreenshotsStore store) : FeatureView<Scre
             Grid.SetColumn(tile, i * 2);
             tiles.Children.Add(tile);
         }
-        var age = Screenshots.Age(current.Taken, DateTime.UtcNow);
-        var words = Store.Problem is { } problem ? Ui.Text(problem, 10.5, Ui.Alert) : W.Strong(_copied == current.Id ? "Copied" : char.ToUpperInvariant(age[0]) + age[1..]);
+        return W.Stack(10, tiles, Footer(current));
+    }
+
+    private DockPanel Footer(Shot current)
+    {
+        var words = Store.Problem is { } problem ? Ui.Text(problem, 10.5, Ui.Alert) : W.Strong(_copied == current.Id ? "Copied" : Age(current));
         words.VerticalAlignment = VerticalAlignment.Center;
         // One button for each picture, so a question about one is never answered for another.
         var bin = Confirm("bin." + current.Id, "Delete", () => Store.Recycle(current), "Move to Recycle Bin?");
         var footer = W.Split(words, W.Line(3, W.IconButton("open", "Open", () => Store.Open(current)), W.IconButton("folder", "Show in File Explorer", () => Store.Reveal(current))), bin);
         footer.Height = 20;
-        return W.Stack(12, tiles, footer);
+        return footer;
     }
 
-    private Border Tile(Shot shot, bool on)
+    private Border Tile(Shot shot, bool on, double radius = 8, ImageSource? image = null)
     {
-        var image = Store.Small(shot);
-        var tile = DeskImages.Tile(image, 8, shot.OnlyInCloud ? "cloud" : "picture", 16);
+        var tile = DeskImages.Tile(image ?? Store.Small(shot), radius, shot.OnlyInCloud ? "cloud" : "picture", 16);
         tile.BorderBrush = Ui.White(on ? 0.9 : 0.14);
         tile.BorderThickness = new Thickness(on ? 1.5 : 0.5);
         tile.Opacity = on ? 1 : 0.75;

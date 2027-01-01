@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using GlassWidgets.Features.BlockDeck;
@@ -105,7 +106,7 @@ internal static class BlockDeckPictures
 
 /// <summary>
 /// The look that's on, edge to edge, with its buttons on top. Lays itself out for whatever size it gets: a small square
-/// has four buttons, a wide one all five, and a big one gets bigger words and buttons.
+/// has four buttons, a wide one all five, and a big one has room for other looks to jump to.
 /// </summary>
 internal sealed class BlockDeckView(BlockDeckDesk store) : FeatureView<BlockDeckDesk>(store)
 {
@@ -208,8 +209,31 @@ internal sealed class BlockDeckView(BlockDeckDesk store) : FeatureView<BlockDeck
         DockPanel.SetDock(keys, Dock.Bottom);
         all.Children.Add(head);
         all.Children.Add(keys);
+        if (size.Height >= 320 && Others(s, size.Width - 32) is { } others) { DockPanel.SetDock(others, Dock.Bottom); all.Children.Add(others); }
         all.Children.Add(words);
         return new Grid { Children = { picture, shade, all } };
+    }
+
+    /// <summary>The looks that come after this one, each a click away.</summary>
+    private UniformGrid? Others(BlockDeckStatus s, double width)
+    {
+        const double gap = 8;
+        var at = s.Looks.ToList().FindIndex(l => l.Id == s.Current);
+        // Around the end and on from the start, without the one that's on.
+        var next = Enumerable.Range(1, s.Looks.Count).Select(i => s.Looks[(at + i) % s.Looks.Count]).Where(l => l.Id != s.Current).Take(Math.Max(1, (int)((width + gap) / 83))).ToList();
+        if (next.Count == 0) return null;
+        // A few of them don't get wider than they would be in a full row.
+        var columns = (int)((width + gap) / 83);
+        var row = new UniformGrid { Rows = 1, Columns = columns, Margin = new Thickness(-gap / 2, 12, -gap / 2, 2) };
+        foreach (var look in next)
+        {
+            var box = new Border { Height = 44, CornerRadius = new CornerRadius(9), Background = new ImageBrush(BlockDeckPictures.Drawn(look.Id)) { Stretch = Stretch.UniformToFill }, BorderBrush = Ui.White(0.28), BorderThickness = new Thickness(0.8) };
+            if (!Store.IsSample) BlockDeckPictures.Load(look.Thumb, image => box.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill });
+            var b = W.Flat(box, () => Store.Apply(look.Id), "Put on " + look.Name);
+            (b.HorizontalContentAlignment, b.Margin, b.ToolTip, b.IsEnabled) = (HorizontalAlignment.Stretch, new Thickness(gap / 2, 0, gap / 2, 0), look.Name, !Store.Busy);
+            row.Children.Add(b);
+        }
+        return row;
     }
 
     private TextBlock? Detail(BlockDeckStatus s, BlockDeckLook? look, double zoom, bool small)
@@ -245,7 +269,7 @@ internal sealed class BlockDeckView(BlockDeckDesk store) : FeatureView<BlockDeck
         Button Hide(string? title) => Key("hide", "Hide every window, or bring them back", Store.HideAll, title: title);
         if (width < 230)
         {
-            var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+            var row = new UniformGrid { Rows = 1 };
             foreach (var b in new[] { previous, next, rain, Hide(null) }) { b.HorizontalAlignment = HorizontalAlignment.Center; row.Children.Add(b); }
             return row;
         }

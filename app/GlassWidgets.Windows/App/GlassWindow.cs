@@ -1,4 +1,5 @@
 using System;
+using GlassWidgets.Windows.Looks;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,16 +44,19 @@ internal sealed class GlassWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
         UseLayoutRounding = true;
-        var scale = WidgetSizes.Scale(feature.Spec, simple, span.X, span.Y);
-        _glass = new GlassPanel(span.X, span.Y, simple, tint, scale, feature.Spec.Fluid && !simple);
+        var scale = WidgetSizes.Scale(simple, span);
+        _glass = new GlassPanel(span.X, span.Y, simple, tint, scale, feature.Spec.Edgeless && !simple, feature.Spec.Bare);
         Width = _glass.Width;
         Height = _glass.Height;
-        _glass.Show(simple ? feature.Simple(false) : feature.Detailed(false), scale);
+        _glass.Show(simple ? feature.Simple(false) : feature.Detailed(false, WidgetSizes.RoomOf(span)), scale);
+        if (_glass.Holder.Child is FeatureView view) view.Fit(span);
         Content = _glass;
         MouseEnter += (_, _) => { if (WidgetManager.Current is { Settings.Locked: false }) _glass.Grip.Visibility = Visibility.Visible; };
         MouseLeave += (_, _) => { if (!_glass.Grip.IsMouseCaptured) _glass.Grip.Visibility = Visibility.Collapsed; };
         FollowGrip();
         SourceInitialized += (_, _) => PinToDesktop();
+        LocationChanged += (_, _) => Follow();
+        SizeChanged += (_, _) => Follow();
         MouseLeftButtonDown += OnPress;
         PreviewMouseDown += (_, e) => { WidgetManager.Current?.ClosePeek(unlessOf: this); if (FindField(e.OriginalSource) != null) AllowTyping(true); };
         Deactivated += (_, _) => AllowTyping(false);
@@ -62,13 +66,42 @@ internal sealed class GlassWindow : Window
 
     public void SetTint(double tint) => _glass.SetTint(tint);
 
+    /// <summary>Where the glass is, in pixels of the whole desktop.</summary>
+    public GlassShare.Pane? Pane(double tint)
+    {
+        if (Feature.Spec.Bare || Handle == IntPtr.Zero || !IsVisible || Pixels is not { Width: > 20 } r) return null;
+        var k = r.Width / Width;
+        var e = GlassPanel.Edge * k;
+        return new(r.Left + e, r.Top + e, r.Right - e, r.Bottom - e, GlassPanel.Corner * k, tint, k);
+    }
+
+    private System.Drawing.Rectangle? Pixels => Dpi.Real(() => Native.GetWindowRect(Handle, out var r) ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : (System.Drawing.Rectangle?)null);
+
+    /// <summary>`drawn`: the moving wallpaper draws the glass. Otherwise this does, from a blurred copy of the wallpaper.</summary>
+    public void Glaze(bool drawn)
+    {
+        _glass.OwnGlass = !drawn;
+        if (drawn || Feature.Spec.Bare || Handle == IntPtr.Zero || Pixels is not { } r) return;
+        var e = (int)Math.Round(GlassPanel.Edge * r.Width / Width);
+        r.Inflate(-e, -e);
+        _glass.SetBehind(StillGlass.Behind(r));
+    }
+
+    private void Follow()
+    {
+        if (Handle == IntPtr.Zero || WidgetManager.Current is not { } m) return;
+        m.ShareGlass();
+        if (_glass.OwnGlass) Glaze(false);
+    }
+
     // ---- Size
 
-    public void SetSpan(Span span) { Span = span; SetSize(span.X, span.Y); }
+    public void SetSpan(Span span) { Span = span; Shape(span); }
 
-    private void SetSize(double width, double height)
+    private void Shape(Span span)
     {
-        _glass.Resize(width, height, WidgetSizes.Scale(Feature.Spec, Simple, width, height));
+        if (_glass.Holder.Child is FeatureView view) view.Fit(span);
+        _glass.Resize(span.X, span.Y, WidgetSizes.Scale(Simple, span));
         (Width, Height) = (_glass.Width, _glass.Height);
     }
 
@@ -76,11 +109,11 @@ internal sealed class GlassWindow : Window
     public static System.Drawing.Point? PointerForTest { get; set; }
     public Border GripForTest => _glass.Grip;
 
-    /// <summary>Dragging the corner: the widget follows the pointer, and settles at the closest size when it's let go.</summary>
+    /// <summary>Dragging the corner: the widget takes each of its shapes as the pointer gets there, as on a phone.</summary>
     private void FollowGrip()
     {
         Point from = default;
-        var (width, height) = (0.0, 0.0);
+        Span shape = default;
         var dragging = false;
         var grip = _glass.Grip;
         // Measured on the screen: the window itself changes underneath the pointer.
@@ -89,28 +122,21 @@ internal sealed class GlassWindow : Window
         {
             if (!dragging) return;
             dragging = false;
-            var size = keep ? WidgetSizes.Closest(Feature.Spec, Simple, width, height) : Span;
+            var size = keep ? shape : Span;
             grip.ReleaseMouseCapture();
             if (!IsMouseOver) grip.Visibility = Visibility.Collapsed;
             if (WidgetManager.Current is { } m) m.SetSpan(this, size); else SetSpan(size);
         }
-        grip.MouseLeftButtonDown += (_, e) => { e.Handled = true; WidgetManager.Current?.ClosePeek(); (from, width, height, dragging) = (Pointer(), Span.X, Span.Y, true); grip.CaptureMouse(); };
+        grip.MouseLeftButtonDown += (_, e) => { e.Handled = true; WidgetManager.Current?.ClosePeek(); (from, shape, dragging) = (Pointer(), Span, true); grip.CaptureMouse(); };
         grip.MouseMove += (_, e) =>
         {
             if (!dragging) return;
             e.Handled = true;
             var to = Pointer();
-            var sizes = WidgetSizes.For(Feature.Spec, Simple);
-            double least = sizes.Min(s => s.Span.X), most = sizes.Max(s => s.Span.X);
-            if (Feature.Spec.Fluid && !Simple) (width, height) = (Math.Clamp(Span.X + to.X - from.X, least, most), Math.Clamp(Span.Y + to.Y - from.Y, sizes.Min(s => s.Span.Y), sizes.Max(s => s.Span.Y)));
-            else
-            {
-                // Whichever way it's pulled further, keeping its shape.
-                var k = Math.Max((Span.X + to.X - from.X) / Span.X, (Span.Y + to.Y - from.Y) / Span.Y);
-                width = Math.Clamp(Span.X * k, least, most);
-                height = Math.Max(DesktopGrid.Unit * 0.6, Span.Y * width / Span.X);
-            }
-            SetSize(Math.Round(width), Math.Round(height));
+            var next = WidgetSizes.Closest(Feature.Spec, Span.X + to.X - from.X, Span.Y + to.Y - from.Y);
+            if (next == shape) return;
+            shape = next;
+            Shape(shape);
         };
         grip.MouseLeftButtonUp += (_, e) => { e.Handled = true; End(true); };
         // Something else took the mouse in the middle of it: back to the size it had.
@@ -133,7 +159,7 @@ internal sealed class GlassWindow : Window
             try { DragMove(); } catch (InvalidOperationException) { }
         }
         if (Math.Abs(Left - left) > 2 || Math.Abs(Top - top) > 2) m?.Settle(this);
-        else { (Left, Top) = (left, top); if (Simple) m?.TogglePeek(this); }
+        else { (Left, Top) = (left, top); if (Simple) m?.TogglePeek(this); else (Glance as FeatureView)?.Clicked(); }
     }
 
     // ---- Under everything else

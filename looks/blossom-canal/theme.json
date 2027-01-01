@@ -1,0 +1,16 @@
+{
+ "name": "Blossom Canal",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Scenery",
+ "accent": "220,154,177",
+ "rain": false,
+ "order": 70,
+ "photo": {
+  "title": "Blossom Canal (Unsplash)",
+  "artist": "Crystal Kay",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/7viWpO0fNss"
+ },
+ "credit": "Photo by Crystal Kay on Unsplash, https://unsplash.com/photos/7viWpO0fNss Cropped, sharpened and made to move."
+}

@@ -20,7 +20,16 @@ public sealed class CacheCountdownStore(bool sample) : AgentFeedStore(sample, "c
     internal static bool IsCompacted(AgentSession s) => s.LastRequest == null && s.ContextTokens != null;
     private static DateTime Used(AgentSession s) => IsCompacted(s) ? s.LastActivity : s.LastRequest ?? DateTime.MinValue;
 
-    public Phase At(DateTime now) => IsSample ? new Phase.Warm(Sessions[0].Name, TimeSpan.FromMinutes(42), TimeSpan.FromHours(1)) : PhaseOf(Session, now);
+    public Phase At(DateTime now) => IsSample ? new Phase.Warm(Session!.Name, TimeSpan.FromMinutes(42), TimeSpan.FromHours(1)) : PhaseOf(Session, now);
+
+    /// <summary>The other open Claude Code sessions, the one used last first.</summary>
+    public List<(AgentSession Session, Phase Phase)> Others(DateTime now)
+    {
+        var first = Session;
+        // Made-up ones don't run out.
+        if (IsSample) now = first!.LastActivity;
+        return [.. Sessions.Where(s => s.Tool == AgentTool.Claude && s.Id != first?.Id).OrderByDescending(Used).Select(s => (s, PhaseOf(s, now)))];
+    }
 
     internal static Phase PhaseOf(AgentSession? s, DateTime now)
     {

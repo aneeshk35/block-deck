@@ -1,5 +1,5 @@
 // HD pack: replaces every 16px texture with a 128px procedural one plus a relief (normal) map. All original.
-const TS2 = 128, HD = [], HN = [];
+const TS2 = 128, HD = [], HN = []; let HDK;
 (() => {
   const mod = (a, n) => ((a % n) + n) % n, mix = (a, b, t) => a + (b - a) * t, cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const mixc = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], sc = (c, f) => [c[0] * f, c[1] * f, c[2] * f];
@@ -61,12 +61,14 @@ const TS2 = 128, HD = [], HN = [];
   T.blossom = (u, v) => { const x = u - .5, y = v - .5, r = Math.hypot(x, y), a = Math.atan2(y, x), R = .28 + .2 * Math.abs(Math.cos(a * 2.5)); if (r > R) return [200, 80, 140, 0, 0]; return r < .09 ? [250, 220, 110, 255, 1] : [...ramp(P('b8357a ec76ae ffc4e0'), r / R), 255, 1]; };
   const need = ['netherBrick', 'netherrack', 'nylium', 'nyliumSide', 'basalt', 'basaltTop', 'lava', 'magma', 'stem', 'crimsonLeaf', 'moss', 'deep', 'clay', 'vine', 'berry', 'blossom'];
   for (const n of need) { TEXID[n] = TEX.length; TEX.push(null); }
-  for (const [n, id] of Object.entries(TEXID)) {
-    const f = T[n], c = new Uint8Array(TS2 * TS2 * 4), q = new Uint8Array(TS2 * TS2 * 4), h = new Float32Array(TS2 * TS2); if (!f) throw new Error('no HD texture for ' + n);
+  const bake = (n, id, f) => {
+    const c = new Uint8Array(TS2 * TS2 * 4), q = new Uint8Array(TS2 * TS2 * 4), h = new Float32Array(TS2 * TS2); if (!f) throw new Error('no HD texture for ' + n);
     for (let y = 0; y < TS2; y++) for (let x = 0; x < TS2; x++) { const r = f((x + .5) / TS2, (y + .5) / TS2), i = y * TS2 + x; for (let k = 0; k < 3; k++) c[i * 4 + k] = cl(r[k], 0, 255); c[i * 4 + 3] = r[3]; h[i] = r[4]; }
     for (let y = 0; y < TS2; y++) for (let x = 0; x < TS2; x++) { const i = y * TS2 + x, g = (a, b) => h[mod(y + b, TS2) * TS2 + mod(x + a, TS2)]; const dx = (g(1, 0) - g(-1, 0)) * 1.15, dy = (g(0, 1) - g(0, -1)) * 1.15, l = Math.hypot(dx, dy, 1); q[i * 4] = 127.5 - dx / l * 127.5; q[i * 4 + 1] = 127.5 - dy / l * 127.5; q[i * 4 + 2] = 127.5 + 127.5 / l; q[i * 4 + 3] = 255; }
     HD[id] = c; HN[id] = q;
-  }
+  };
+  for (const [n, id] of Object.entries(TEXID)) bake(n, id, T[n]);
+  HDK = { T, P, fb, pn, wor, ramp, mix, mixc, sc, cl, ss, mod, over, planks, bark, leaves, flower, brickf, rings, add(n, f) { T[n] = f; TEXID[n] = TEX.length; TEX.push(null); bake(n, TEXID[n], f); } };
 })();
 mat('netherrack', 'netherrack'); mat('nylium', 'nyliumSide', { top: 'nylium', bot: 'netherrack' }); mat('basalt', 'basalt', { top: 'basaltTop' }); mat('netherBrick', 'netherBrick'); mat('lava', 'lava', { em: 2.6, area: 2 }); mat('magma', 'magma', { em: 1.2, area: 1 });
 mat('stem', 'stem'); mat('crimson', 'crimsonLeaf'); mat('moss', 'moss'); mat('deep', 'deep'); mat('clay', 'clay'); mat('vine', 'vine', { type: 1, shape: 1 }); mat('berry', 'berry', { type: 1, shape: 1, em: 7 }); mat('blossom', 'blossom', { type: 1, shape: S_THIN }); mat('nbFence', 'netherBrick', { shape: S_FX });

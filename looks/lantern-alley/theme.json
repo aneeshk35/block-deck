@@ -1,0 +1,16 @@
+{
+ "name": "Lantern Alley",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "City",
+ "accent": "115,148,218",
+ "rain": true,
+ "order": 61,
+ "photo": {
+  "title": "Lantern Alley (Unsplash)",
+  "artist": "Alex Knight",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/5-GNa303REg"
+ },
+ "credit": "Photo by Alex Knight on Unsplash, https://unsplash.com/photos/5-GNa303REg Cropped, sharpened and made to move."
+}

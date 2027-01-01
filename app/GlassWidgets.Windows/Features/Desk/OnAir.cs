@@ -24,6 +24,8 @@ internal sealed class OnAirStore : WidgetStore
 
     public SensorUse? Mic { get; private set; }
     public SensorUse? Camera { get; private set; }
+    /// <summary>Who used them before.</summary>
+    public IReadOnlyList<SensorPast> Past { get; private set; } = [];
     public bool Loaded { get; private set; }
     /// <summary>Windows keeps no record here, so "off" would be a guess.</summary>
     public bool Unknown { get; private set; }
@@ -46,6 +48,7 @@ internal sealed class OnAirStore : WidgetStore
         if (!sample) return;
         var now = DateTime.UtcNow;
         (Mic, Camera, Loaded) = (new("Zoom", now.AddMinutes(-12.4)), new("Zoom", now.AddMinutes(-11.2)), true);
+        Past = [new("Teams", true, true, now.AddHours(-3), TimeSpan.FromMinutes(42)), new("Chrome", true, false, now.AddHours(-7), TimeSpan.FromMinutes(6)), new("Discord", true, false, now.AddDays(-1), TimeSpan.FromMinutes(95)), new("Camera app", false, true, now.AddDays(-2), TimeSpan.FromMinutes(2)), new("Sound Recorder", true, false, now.AddDays(-5), TimeSpan.FromMinutes(11))];
     }
 
     /// <summary>In case a program ends without Windows noting it.</summary>
@@ -69,20 +72,21 @@ internal sealed class OnAirStore : WidgetStore
 
     public override Task Refresh()
     {
-        var known = Read("microphone", out var mic);
-        known &= Read("webcam", out var camera);
+        var known = Read("microphone", out var mic, out var mics);
+        known &= Read("webcam", out var camera, out var cameras);
+        var past = OnAir.Past(mics, cameras, DateTime.UtcNow, 5, r => OnAir.NameOf(r, TitleOf(r)));
         Publish(() =>
         {
-            (Mic, Camera, Unknown, Loaded) = (mic, camera, !known, true);
+            (Mic, Camera, Past, Unknown, Loaded) = (mic, camera, past, !known, true);
             if (known && Active) Announce();
         });
         return Task.CompletedTask;
     }
 
-    private static bool Read(string sensor, out SensorUse? use)
+    private static bool Read(string sensor, out SensorUse? use, out List<SensorRecord> all)
     {
         use = null;
-        var records = new List<SensorRecord>();
+        var records = all = [];
         try
         {
             using var root = Registry.CurrentUser.OpenSubKey($@"{Consent}\{sensor}");
@@ -180,19 +184,91 @@ internal sealed class OnAirView(OnAirStore store) : FeatureView<OnAirStore>(stor
 {
     protected override TimeSpan? Tick => TimeSpan.FromSeconds(30);
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Small);
+
+    protected override UIElement Build(Room room)
+    {
+        if (Store.Loaded && Store.Unknown) return DeskPieces.Note(room, "onAir", "question", "Can't tell", "Windows keeps no record of the mic and camera here.", "Settings", () => OpenIn.Settings("privacy-microphone"));
+        return room switch { Room.Small => Small(), Room.Medium => Medium(), _ => Large() };
+    }
+
+    private DockPanel Small()
     {
         var now = DateTime.UtcNow;
-        var header = W.Header("onAir");
-        if (Store.Loaded && Store.Unknown) return W.Frame(header, W.Hint("Windows keeps no record of the mic and camera here, so this can't tell.", "Settings", () => OpenIn.Settings("privacy-microphone")));
         var lines = !Store.Loaded ? W.Stack(0, Line("mic", "Checking…", null, false, false))
             : W.Stack(0, Line("mic", Store.Mic == null ? "Mic off" : Store.Mic.Name ?? "Microphone", OnAir.Elapsed(Store.Mic?.Since, now), Store.Mic != null, Store.Mic == null),
                 Line("video", Store.Camera == null ? "Camera off" : Store.Camera.Name ?? "Camera", OnAir.Elapsed(Store.Camera?.Since, now), Store.Camera != null, Store.Camera == null));
         var body = new DockPanel();
         DockPanel.SetDock(lines, Dock.Bottom);
         body.Children.Add(lines);
-        body.Children.Add(Sign(Store.Live, 118));
-        return W.Frame(header, body, 4);
+        body.Children.Add(Sign(Store.Live, 122));
+        return W.Frame(W.Header("onAir"), body, 4);
+    }
+
+    /// <summary>The sign, and beside it the mic and the camera with who uses them.</summary>
+    private DockPanel Medium()
+    {
+        var sensors = W.Stack(14, Sensor("mic", "Microphone", Store.Mic, 34), Sensor("video", "Camera", Store.Camera, 34));
+        sensors.VerticalAlignment = VerticalAlignment.Center;
+        return W.Frame(W.Header("onAir"), W.Columns(20, Sign(Store.Live, 146), sensors), 6);
+    }
+
+    private DockPanel Large()
+    {
+        var now = DateTime.UtcNow;
+        var all = new StackPanel();
+        if (Store.Past.Count == 0)
+        {
+            // No list, so the sign gets its place.
+            all.Children.Add(Sign(Store.Live, 236));
+            var both = W.Columns(20, Sensor("mic", "Microphone", Store.Mic, 34), Sensor("video", "Camera", Store.Camera, 34));
+            both.Margin = new Thickness(0, 32, 0, 24);
+            all.Children.Add(both);
+            var why = W.Wrapped("Lights up while a program uses your microphone or camera.", 12, Ui.Secondary, 2);
+            why.TextAlignment = TextAlignment.Center;
+            all.Children.Add(why);
+            all.VerticalAlignment = VerticalAlignment.Center;
+            return W.Frame(W.Header("onAir"), all);
+        }
+        var sign = Sign(Store.Live, 184);
+        sign.Margin = new Thickness(0, 6, 0, 16);
+        all.Children.Add(sign);
+        all.Children.Add(W.Columns(20, Sensor("mic", "Microphone", Store.Mic, 34), Sensor("video", "Camera", Store.Camera, 34)));
+        var rule = DeskPieces.Rule();
+        rule.Margin = new Thickness(0, 14, 0, 11);
+        all.Children.Add(rule);
+        var label = Ui.Label("Earlier");
+        label.Margin = new Thickness(0, 0, 0, 5);
+        all.Children.Add(label);
+        foreach (var p in Store.Past.Take(5))
+        {
+            var what = W.Line(5, p.Mic ? Icons.Make("mic", 10.5, Ui.Secondary) : null, p.Camera ? Icons.Make("video", 10.5, Ui.Secondary) : null);
+            var ago = DateText.Short(p.Ended, now);
+            var time = W.Number(ago == "now" ? "just now" : ago + " ago");
+            (time.Width, time.TextAlignment) = (50, TextAlignment.Right);
+            var row = W.Row(p.Name, p.Length.TotalMinutes < 1 ? "under a minute" : Format.Duration(Math.Round(p.Length.TotalMinutes) * 60).Replace(" 00s", ""), strong: false, trailing: [what, time]);
+            row.Height = 24;
+            row.ToolTip = $"{p.Name} used the {(p.Mic && p.Camera ? "microphone and camera" : p.Mic ? "microphone" : "camera")}";
+            all.Children.Add(row);
+        }
+        return W.Frame(W.Header("onAir"), all);
+    }
+
+    private FrameworkElement Sensor(string icon, string name, SensorUse? use, double size)
+    {
+        var spot = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        spot.Children.Add(new System.Windows.Shapes.Ellipse { Fill = use != null ? Ui.Alert : Ui.Chip });
+        spot.Children.Add(DeskPieces.Off(icon, size * 0.44, use != null ? Ui.Ink : Ui.Secondary, use == null && Store.Loaded));
+        var time = OnAir.Elapsed(use?.Since, DateTime.UtcNow);
+        var title = Ui.Text(use == null ? name : use.Name ?? name, 13, use != null ? Ui.Primary : Ui.Secondary, FontWeights.SemiBold);
+        title.ToolTip = title.Text;
+        var words = W.Stack(0, title, W.Quiet(!Store.Loaded ? "Checking…" : use == null ? "Off" : time ?? "On"));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var row = new DockPanel();
+        row.Children.Add(spot);
+        row.Children.Add(words);
+        AutomationProperties.SetName(row, $"{name}, {(use == null ? "off" : $"{use.Name} {time}")}");
+        return row;
     }
 
     private static DockPanel Line(string icon, string text, string? time, bool on, bool off)

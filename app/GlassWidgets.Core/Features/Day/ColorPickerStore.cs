@@ -56,6 +56,19 @@ public static class ColorMath
         return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * n, Math.Sqrt(x * x + y * y), hue < 0 ? hue + 360 : hue);
     }
 
+    /// <summary>The color from nearly white to nearly black, itself in its own place among them.</summary>
+    public static List<Swatch> Shades(Swatch s, int count)
+    {
+        // Mixed with white above it and black below, which keeps the hue.
+        static byte Mix(byte v, double to, double share) => (byte)Math.Round(v + (to - v) * share);
+        var own = Math.Clamp((int)Math.Round((1 - Oklch(s).L) * (count - 1)), 0, count - 1);
+        return [.. Enumerable.Range(0, count).Select(i =>
+        {
+            var (to, share) = i < own ? (255.0, 0.9 * (own - i) / own) : i > own ? (0.0, 0.85 * (i - own) / (count - 1 - own)) : (0.0, 0.0);
+            return new Swatch(Mix(s.R, to, share), Mix(s.G, to, share), Mix(s.B, to, share));
+        })];
+    }
+
     /// <summary>WCAG 2 contrast against white and against black, 1 to 21.</summary>
     public static (double White, double Black) Contrast(Swatch s)
     {
@@ -71,7 +84,7 @@ public static class ColorMath
 /// <summary>The last few colors picked from the screen.</summary>
 public sealed class ColorPickerStore : WidgetStore
 {
-    public const int Limit = 8;
+    public const int Limit = 16;
 
     public List<Swatch> Swatches { get; private set; } = [];
     public int Selected { get; private set; }
@@ -86,7 +99,8 @@ public sealed class ColorPickerStore : WidgetStore
     {
         if (sample)
         {
-            Swatches = [new(0x2F, 0x6F, 0xED), new(0xF2, 0x6B, 0x4E), new(0xF6, 0xC4, 0x53), new(0x3F, 0xA7, 0x7A), new(0x7A, 0x5C, 0xC9), new(0xE9, 0xE3, 0xD5), new(0x1F, 0x2A, 0x37), new(0xD9, 0x4F, 0x8A)];
+            Swatches = [new(0x2F, 0x6F, 0xED), new(0xF2, 0x6B, 0x4E), new(0xF6, 0xC4, 0x53), new(0x3F, 0xA7, 0x7A), new(0x7A, 0x5C, 0xC9), new(0xE9, 0xE3, 0xD5), new(0x1F, 0x2A, 0x37), new(0xD9, 0x4F, 0x8A),
+                new(0x8F, 0xD3, 0xF4), new(0x0B, 0x3D, 0x2E), new(0xFF, 0x9F, 0x1C), new(0xB5, 0xC9, 0x9A), new(0x6D, 0x2E, 0x46)];
             return;
         }
         Swatches = [.. Load<List<Swatch>>("swatches", []).Take(Limit)];
@@ -118,6 +132,12 @@ public sealed class ColorPickerStore : WidgetStore
         if (IsSample || index < 0 || index >= Swatches.Count) return;
         Selected = index;
         Say(DaySystem.Copy(ColorMath.Text(Swatches[index], Form)) ? "Copied" : "Couldn't copy, try again");
+    }
+
+    /// <summary>Copies a color that isn't in the list, or one in another form, without changing which is shown.</summary>
+    public void Copy(Swatch s, ColorForm form)
+    {
+        if (!IsSample) Say(DaySystem.Copy(ColorMath.Text(s, form)) ? "Copied" : "Couldn't copy, try again");
     }
 
     private void Say(string message)

@@ -1,0 +1,16 @@
+{
+ "name": "Venice Dusk",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "City",
+ "accent": "184,196,218",
+ "rain": false,
+ "order": 86,
+ "photo": {
+  "title": "Venice Dusk (Unsplash)",
+  "artist": "Rebe Adelaida",
+  "license": "Unsplash License",
+  "page": "https://unsplash.com/photos/zunQwMy5B6M"
+ },
+ "credit": "Photo by Rebe Adelaida on Unsplash, https://unsplash.com/photos/zunQwMy5B6M Cropped, sharpened and made to move."
+}

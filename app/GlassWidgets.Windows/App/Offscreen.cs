@@ -17,13 +17,15 @@ namespace GlassWidgets.Windows;
 ///   --selftest [groups]              every self-test
 ///   --widget-sheet dir [kinds]       both looks of every widget as pictures
 ///   --window-preview dir             every page of the app window as a picture
+///   --desk-picture dir kind:size:x,y ...   widgets without their glass on a clear 3000 x 1920 desk, and glass.txt with where the engine's --shot draws it
 ///   --smoke dir [seconds]            the real app with every widget on, for a while, then a picture of the screen
+///   --lantern-test dir [shapes]      the Lantern Room's real room for a minute, with what it costs (see LanternTest)
 ///   --desktop-test dir               widgets between the wallpaper and other windows, with a real mouse (see DesktopTest)
 /// Each writes report.txt in dir and ends with 0 when nothing went wrong.
 /// </summary>
 internal static class Offscreen
 {
-    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--window-preview", "--smoke", "--desktop-test", "--resize-test"];
+    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--desk-picture", "--window-preview", "--smoke", "--desktop-test", "--resize-test", "--lantern-test"];
     public static bool Handles(string[] args) => Modes.Contains(args[0]);
 
     private static readonly StringBuilder Report = new();
@@ -48,10 +50,11 @@ internal static class Offscreen
         if (args[0] == "--smoke") Smoke(app, dir, args.Length > 2 && int.TryParse(args[2], out var s) ? s : 20);
         else if (args[0] == "--desktop-test") Desktop(app, dir);
         else if (args[0] == "--resize-test") Resizing(app);
+        else if (args[0] == "--lantern-test") Lantern(app, dir, args.Skip(2).ToArray());
         else
         {
             app.Prepare();
-            var job = args[0] == "--widget-sheet" ? (Action)(() => Widgets(dir, args.Skip(2).ToHashSet())) : () => MainWindow.Pages(dir, Save, Problem);
+            var job = args[0] == "--desk-picture" ? () => Desk(dir, args[2..]) : args[0] == "--widget-sheet" ? (Action)(() => Widgets(dir, args.Skip(2).ToHashSet())) : () => MainWindow.Pages(dir, Save, Problem);
             app.Startup += (_, e) => { };
             app.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { try { job(); } catch (Exception e) { Problem(e.ToString()); } Dispatcher.ExitAllFrames(); });
             Dispatcher.Run();
@@ -93,6 +96,31 @@ internal static class Offscreen
         return w;
     }
 
+    private static void Desk(string dir, string[] places)
+    {
+        var desk = new Canvas { Width = 3000, Height = 1920 };
+        var glass = new List<string>();
+        foreach (var p in places.Select(x => x.Split(':')))
+        {
+            var f = FeatureRegistry.Find(p[0])!;
+            var at = p[2].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var size = WidgetSizes.For(f.Spec).First(x => x.Name.Equals(p[1], StringComparison.OrdinalIgnoreCase));
+            var scale = WidgetSizes.Scale(false, size.Span);
+            var panel = new GlassPanel(size.Span.X, size.Span.Y, false, AppSettings.DefaultTint, scale, f.Spec.Edgeless, f.Spec.Bare) { OwnGlass = false };
+            var view = f.Detailed(true, size.Room);
+            view.Fit(size.Span);
+            panel.Show(view, scale);
+            Canvas.SetLeft(panel, at[0] - GlassPanel.Edge);
+            Canvas.SetTop(panel, at[1] - GlassPanel.Edge);
+            desk.Children.Add(panel);
+            if (!f.Spec.Bare) glass.Add(FormattableString.Invariant($"{at[0]},{at[1]},{at[0] + size.Span.X},{at[1] + size.Span.Y},{GlassPanel.Corner},{AppSettings.DefaultTint},1,1"));
+        }
+        var w = Host(desk);
+        Save(desk, Path.Combine(dir, "desk.png"), 1);
+        w.Close();
+        File.WriteAllText(Path.Combine(dir, "glass.txt"), string.Join(';', glass));
+    }
+
     private static void Widgets(string dir, HashSet<string> only)
     {
         var missing = WidgetCatalog.All.Where(s => FeatureRegistry.Find(s.Id) == null).Select(s => s.Id).ToList();
@@ -105,7 +133,7 @@ internal static class Offscreen
             var simple = f.Simple(sample: true);
             foreach (var (view, plain) in new (UIElement, bool)[] { (detailed, false), (simple, true) })
             {
-                var glass = new GlassPanel((plain ? 1 : f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, plain, AppSettings.DefaultTint, bare: f.Spec.Fluid);
+                var glass = new GlassPanel((plain ? 1 : f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, plain, AppSettings.DefaultTint, bare: f.Spec.Edgeless && !plain, clear: f.Spec.Bare);
                 glass.Show((FrameworkElement)view);
                 row.Children.Add(glass);
             }
@@ -140,19 +168,20 @@ internal static class Offscreen
     {
         foreach (var plain in new[] { false, true })
         {
-            var row = new WrapPanel { Width = 1900, Background = Backdrop };
+            var row = new WrapPanel { Width = Math.Max(1060, WidgetSizes.For(f.Spec).Max(z => z.Span.X) + GlassPanel.Edge * 2), Background = Backdrop };
             var views = new List<(FrameworkElement View, Span Span)>();
-            foreach (var size in WidgetSizes.For(f.Spec, plain))
+            foreach (var size in WidgetSizes.For(f.Spec))
             {
-                var scale = WidgetSizes.Scale(f.Spec, plain, size.Span.X, size.Span.Y);
-                var glass = new GlassPanel(size.Span.X, size.Span.Y, plain, AppSettings.DefaultTint, scale, f.Spec.Fluid);
-                FrameworkElement view = plain ? f.Simple(true) : f.Detailed(true);
+                var scale = WidgetSizes.Scale(plain, size.Span);
+                var glass = new GlassPanel(size.Span.X, size.Span.Y, plain, AppSettings.DefaultTint, scale, f.Spec.Edgeless && !plain, f.Spec.Bare);
+                FrameworkElement view = plain ? f.Simple(true) : f.Detailed(true, size.Room);
+                if (view is FeatureView shaped) shaped.Fit(size.Span);
                 glass.Show(view, scale);
                 row.Children.Add(glass);
                 views.Add((view, size.Span));
             }
             var w = Host(row);
-            Save(row, Path.Combine(dir, $"{f.Kind}-sizes{(plain ? "-simple" : "")}.png"), 0.6);
+            Save(row, Path.Combine(dir, $"{f.Kind}-sizes{(plain ? "-simple" : "")}.png"), 1);
             foreach (var (view, span) in views)
             {
                 if (view is not FeatureView detailed) continue;
@@ -164,24 +193,29 @@ internal static class Offscreen
     }
 
     /// <summary>Content that needs more height than a widget has is cut off, so it counts as a problem.</summary>
-    private static void Overflow(string kind, FeatureView view)
+    private static void Overflow(string kind, FeatureView view) { foreach (var cut in CutOff(view)) Problem($"{kind}: {cut}"); }
+
+    /// <summary>The words that stick out of a view that has been laid out.</summary>
+    public static List<string> CutOff(FeatureView view)
     {
-        if (view.Content is not FrameworkElement content) return;
+        var found = new List<string>();
+        if (view.Content is not FrameworkElement content) return found;
         double w = view.ActualWidth, h = view.ActualHeight;
         void Walk(DependencyObject d)
         {
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
             {
                 var c = VisualTreeHelper.GetChild(d, i);
-                if (c is TextBlock { IsVisible: true, ActualHeight: > 0 } t && t.Text.Length > 0)
+                if (c is TextBlock { Visibility: Visibility.Visible, ActualHeight: > 0 } t && t.Text.Length > 0)
                 {
                     var b = t.TransformToAncestor(view).TransformBounds(new Rect(t.RenderSize));
-                    if (b.Bottom > h + 3 || b.Right > w + 3 || b.Left < -3 || b.Top < -3) Problem($"{kind}: \"{t.Text}\" is outside the widget ({b.Left:0},{b.Top:0})-({b.Right:0},{b.Bottom:0}) of {w:0}x{h:0}");
+                    if (b.Bottom > h + 3 || b.Right > w + 3 || b.Left < -3 || b.Top < -3) found.Add($"\"{t.Text}\" is outside the widget ({b.Left:0},{b.Top:0})-({b.Right:0},{b.Bottom:0}) of {w:0}x{h:0}");
                 }
                 Walk(c);
             }
         }
         Walk(content);
+        return found;
     }
 
     // ---- The real thing
@@ -235,10 +269,27 @@ internal static class Offscreen
         app.Run();
     }
 
+    private static void Lantern(App app, string dir, string[] shapes)
+    {
+        // The test makes its own widget, so none of the app's.
+        App.LooksOnly = true;
+        app.Startup += (_, _) =>
+        {
+            async void Go()
+            {
+                try { await Features.Lantern.LanternTest.Run(dir, shapes, Say, Problem); }
+                catch (Exception e) { Problem(e.ToString()); }
+                app.Shutdown();
+            }
+            app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Go);
+        };
+        app.Run();
+    }
+
     /// <summary>Real widgets on the real screens through every size, without touching the mouse.</summary>
     private static void Resizing(App app)
     {
-        string[] kinds = ["clock", "vitals", "network", "nowPlaying", "vinyl", "quickCapture", "aiMonitor", "focusSession"];
+        string[] kinds = ["clock", "vitals", "network", "nowPlaying", "lanternRoom", "quickCapture", "aiMonitor", "focusSession"];
         new AppSettings { Version = 2, Welcomed = true, Enabled = [.. kinds] }.Save();
         app.Startup += (_, _) =>
         {
@@ -286,7 +337,7 @@ internal static class Offscreen
             foreach (var k in kinds)
             {
                 var w = Shown().First(x => x.Feature.Kind == k);
-                foreach (var size in WidgetSizes.For(w.Feature.Spec, simple))
+                foreach (var size in WidgetSizes.For(w.Feature.Spec))
                 {
                     m.SetSpan(w, size.Span);
                     await Task.Delay(330);
@@ -307,7 +358,7 @@ internal static class Offscreen
         for (var i = 0; i < 40; i++)
         {
             var w = Shown()[random.Next(kinds.Length)];
-            var sizes = WidgetSizes.For(w.Feature.Spec, false);
+            var sizes = WidgetSizes.For(w.Feature.Spec);
             m.SetSpan(w, sizes[random.Next(sizes.Count)].Span);
             if (i % 10 == 9) { await Task.Delay(330); m.Arrange((Arrangement)random.Next(Enum.GetValues<Arrangement>().Length)); if (m.ArrangeNote != null) Say("note: " + m.ArrangeNote); await Task.Delay(400); continue; }
             await Task.Delay(330);
@@ -318,7 +369,7 @@ internal static class Offscreen
         await Task.Delay(700);
         Good("usual again");
         // The corner, dragged with a made-up pointer.
-        foreach (var (kind, dx, dy) in new[] { ("clock", 90, 90), ("clock", 210, 10), ("nowPlaying", 200, 90), ("vinyl", -190, 0), ("vinyl", 190, 190), ("clock", -400, -400) })
+        foreach (var (kind, dx, dy) in new[] { ("clock", 90, 90), ("clock", 210, 10), ("nowPlaying", 200, 90), ("lanternRoom", -190, 0), ("lanternRoom", 190, 190), ("clock", -400, -400) })
         {
             var w = Shown().First(x => x.Feature.Kind == kind);
             var (before, grip) = (w.Span, w.GripForTest);

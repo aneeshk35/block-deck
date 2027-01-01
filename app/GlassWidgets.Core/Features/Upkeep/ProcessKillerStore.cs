@@ -23,9 +23,12 @@ public sealed class ProcessKillerStore : WidgetStore
         ByMemory = Load("memory", false);
         if (!sample) return;
         Looked = true;
-        static Row Make(string name, Kind kind, string detail, double cpu, long mb) => new(name, kind, name, detail, cpu, mb << 20, kind == Kind.System ? [] : [new(1, 1)]);
+        static Row Make(string name, Kind kind, string detail, double cpu, long mb) => new(name, kind, name, detail, cpu, mb << 20, kind is Kind.System or Kind.Rest ? [] : [new(1, 1)]);
         Rows = [Make("Google Chrome", Kind.App, "34 processes", 1.42, 6200), Make("vite", Kind.Process, "storefront", 0.88, 940), Make("explorer", Kind.System, "part of Windows", 0.31, 820),
-            Make("Figma", Kind.App, "7 processes", 0.24, 2400), Make("Slack", Kind.App, "6 processes", 0.06, 1100)];
+            Make("Figma", Kind.App, "7 processes", 0.24, 2400), Make("Slack", Kind.App, "6 processes", 0.06, 1100), Make("Spotify", Kind.App, "5 processes", 0.04, 640),
+            Make("postgres", Kind.Process, "api-server", 0.03, 210), Make("SearchHost", Kind.System, "part of Windows", 0.02, 190), Make("Notepad", Kind.App, "", 0.01, 60), Make("Everything else", Kind.Rest, "Windows and other users", 0.18, 3100)];
+        _total = 32L << 30;
+        Past = [.. Enumerable.Range(0, KeepPast).Select(i => new Moment(0.19 + 0.05 * Math.Sin(i / 4.0) + 0.04 * Math.Sin(i / 1.7) + (i is > 30 and < 38 ? 0.16 : 0), (long)((15.2 + 0.9 * Math.Sin(i / 9.0)) * (1L << 30))))];
     }
 
     public List<Row> Rows { get; private set; } = [];
@@ -33,6 +36,14 @@ public sealed class ProcessKillerStore : WidgetStore
     public bool Looked { get; private set; }
     public string? Note { get; private set; }
     private long _total;
+
+    /// <summary>The whole PC at one look: its processor from 0 to 1, and the memory in use.</summary>
+    public sealed record Moment(double Cpu, long Memory);
+    private const int KeepPast = 60;
+    /// <summary>The last few minutes, oldest first.</summary>
+    public List<Moment> Past { get; private set; } = [];
+    /// <summary>All the memory there is, or 0 when Windows didn't say.</summary>
+    public long TotalMemory => _total;
 
     public List<Row> Sorted => [.. Rows.OrderByDescending(r => ByMemory ? r.Memory : r.Cpu).ThenBy(r => r.Id, StringComparer.Ordinal)];
 
@@ -43,7 +54,8 @@ public sealed class ProcessKillerStore : WidgetStore
 
     public override async Task Refresh()
     {
-        if (_before is not { } b || Stopwatch.GetElapsedTime(b.At).TotalSeconds > 15)
+        var fresh = _before is not { } b || Stopwatch.GetElapsedTime(b.At).TotalSeconds > 15;
+        if (fresh)
         {
             // Processor use is a difference between two looks, so a fresh start needs a first one.
             Remember(Pc.Now.Processes(), Pc.Now.Whole()?.Cpu);
@@ -58,14 +70,26 @@ public sealed class ProcessKillerStore : WidgetStore
         List<Sample> list = [.. all.Where(p => p.Mine && p.Path.Length > 0).Select(p => new Sample(p, before.Cpu.TryGetValue(p.Id, out var old) ? Math.Max(0, (p.Cpu - old).TotalSeconds / past) : 0))];
         var groups = Group(list, new ProcTree(all), Pc.Now.WindowOwners().Visible, Pc.Now.AppName);
         // Enough for either order.
-        var rows = groups.OrderByDescending(r => r.Cpu).Take(8).Union(groups.OrderByDescending(r => r.Memory).Take(8)).Select(r =>
+        var rows = groups.OrderByDescending(r => r.Cpu).Take(12).Union(groups.OrderByDescending(r => r.Memory).Take(12)).Select(r =>
         {
             if (r.Kind != Kind.Process || list.Find(s => s.Process.Id == r.Targets[0]) is not { } s) return r;
             var (name, project) = Procs.Label(s.Process, Pc.Now.CommandLine);
             return r with { Name = name, Detail = project };
         }).ToList();
-        if (whole is { } w && before.Whole is { } earlier) rows.Add(Rest((w.Cpu - earlier).TotalSeconds / past, w.Memory, list));
-        Publish(() => (Rows, Looked, _total) = (rows, true, whole?.Total ?? 0));
+        Moment? moment = null;
+        if (whole is { } w && before.Whole is { } earlier)
+        {
+            var cpu = (w.Cpu - earlier).TotalSeconds / past;
+            rows.Add(Rest(cpu, w.Memory, list));
+            moment = new(Math.Clamp(cpu / Math.Max(Environment.ProcessorCount, 1), 0, 1), w.Memory);
+        }
+        Publish(() =>
+        {
+            (Rows, Looked, _total) = (rows, true, whole?.Total ?? 0);
+            // A line across the time nobody looked would be made up.
+            if (fresh) Past = [];
+            if (moment != null) Past = [.. Past.TakeLast(KeepPast - 1), moment];
+        });
     }
 
     private void Remember(IReadOnlyList<Proc> all, TimeSpan? whole)

@@ -1,0 +1,10 @@
+{
+ "name": "Winter Pagoda",
+ "image": "wallpaper.jpg",
+ "mode": "span",
+ "category": "Block worlds",
+ "accent": "133,175,225",
+ "rain": false,
+ "order": 50,
+ "credit": "Made for BlockDeck. Every block and texture is drawn by code; no game files."
+}

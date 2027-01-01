@@ -39,7 +39,7 @@ public sealed class MultiTimerStore : WidgetStore
             var now = DateTime.UtcNow;
             Still = now;
             Items = [new() { Name = "Tea", Length = 240, End = now.AddSeconds(163) }, new() { Name = "Laundry", Length = 2700, End = now.AddSeconds(1504) },
-                new() { Name = "Deploy window", Length = 4800, Left = 3125 }];
+                new() { Name = "Deploy window", Length = 4800, End = now.AddSeconds(3125) }, new() { Name = "Stand up", Length = 5400, End = now.AddSeconds(4210) }, new() { Name = "Bread", Length = 3600, Left = 2280 }];
             return;
         }
         Items = Load<List<Item>>("items", []);
