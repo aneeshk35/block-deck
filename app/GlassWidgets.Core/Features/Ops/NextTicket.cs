@@ -28,6 +28,9 @@ public sealed class NextTicketStore : OpsStore
             Make("ENG-42", "Rate limit the public search endpoint", "Platform", TicketPriority.Medium, 5, true),
             Make("#291", "Show the tax line on receipts", "billing", TicketPriority.None, 9),
             Make("#305", "Sort saved carts by date", "web", TicketPriority.None),
+            Make("ENG-57", "Retry failed exports overnight", "Platform", TicketPriority.Medium),
+            Make("#287", "Explain why a coupon was refused", "web", TicketPriority.None, 12),
+            Make("#270", "Remove the old login page", "web", TicketPriority.Low),
         ];
     }
 

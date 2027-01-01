@@ -22,56 +22,114 @@ internal sealed class MyCommandView(MyCommandStore store) : FeatureView<MyComman
         return t;
     }
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room.Small)!;
+
+    /// <summary>Small is the value alone. Medium puts what else it printed beside it. Large adds how the value changed, all the lines and the command.</summary>
+    protected override UIElement? Build(Room room)
     {
         Button? again = null;
-        if (!Store.Setup.IsEmpty)
+        if (!Store.Setup.IsEmpty) { again = W.IconButton("refresh", "Run it now", Store.RunAgain); again.IsEnabled = !Store.Running; }
+        var header = W.HeaderNamed(Store.Title, "terminal", again);
+        if (Store.Setup.IsEmpty)
+            return W.Frame(header, CodeRooms.State(room, "terminal", room == Room.Small ? "Show any command" : "Your own command", "Shows the output of any command you type, and runs it again as often as you like.", CodeRooms.Next("Set a command", () => LocalParts.ShowOptions("myCommand"))));
+        if (Store.Result is not { } last) return W.Frame(header, CodeRooms.Waiting(room, "Running"));
+        var old = CommandResult.StillShown(Store.Good, last);
+        var shown = old ?? last;
+        var lines = (old != null || last.Problem != null ? last : shown).Rest;
+        var chart = Store.History.Count > 1 && shown.Number != null;
+
+        if (room == Room.Small)
         {
-            again = W.IconButton("refresh", "Run it now", Store.RunAgain);
-            again.IsEnabled = !Store.Running;
+            var value = Value(shown, old == null ? null : last, 42, 16, 4);
+            value.VerticalAlignment = VerticalAlignment.Bottom;
+            var all = string.Join("\n", lines.Prepend(last.Problem ?? shown.Hero).Where(l => l.Length > 0));
+            return W.Frame(header, new Grid { Background = Brushes.Transparent, ToolTip = all.Length > 0 ? all : null, Children = { value } });
         }
-        UIElement body;
-        if (Store.Setup.IsEmpty) body = W.Hint("Shows the output of any command you type.", "Set a command", () => LocalParts.ShowOptions("myCommand"));
-        else if (Store.Result is not { } r) body = W.Hint("Running…");
-        else body = CommandResult.StillShown(Store.Good, r) is { } old ? Show(old, r) : Show(r);
-        return W.Frame(W.HeaderNamed(Store.Title, "terminal", again), body, 6);
+        if (room == Room.Medium)
+        {
+            var value = Value(shown, old == null ? null : last, 42, 15, 3);
+            value.VerticalAlignment = VerticalAlignment.Bottom;
+            FrameworkElement? right = chart ? CodeRooms.Chart(Shape(), lines.Count > 0 ? 42 : 76, Span(), Range()) : null;
+            var rest = Lines(lines.TakeLast(chart ? 2 : 6), 10);
+            if (right == null && rest == null) return W.Frame(header, value);
+            var side = W.Stack(8, rest, right);
+            side.VerticalAlignment = VerticalAlignment.Bottom;
+            return W.Frame(header, W.Columns(20, value, side));
+        }
+
+        var foot = W.Split(Ui.Text(Store.Setup.Command.ReplaceLineEndings(" "), 10.5, Ui.Tertiary, family: Mono), Ui.Text("Every " + Every(Store.Setup.Seconds), 10.5, Ui.Tertiary));
+        foot.ToolTip = Store.Setup.Command;
+        foot.Margin = new Thickness(0, 10, 0, 0);
+        DockPanel.SetDock(foot, Dock.Bottom);
+        var top = Value(shown, old == null ? null : last, 48, 19, 4);
+        DockPanel.SetDock(top, Dock.Top);
+        var body = new DockPanel { LastChildFill = true, Children = { foot, top } };
+        var left = CodeRooms.LargeBody - 24 - (old == null ? 71.0 : 88);
+        if (chart)
+        {
+            // Without many lines the chart gets their room.
+            var height = Math.Clamp(left - 48 - lines.Count * 20, 56, 150);
+            var line = CodeRooms.Chart(Shape(), height, Span(), Range());
+            line.Margin = new Thickness(0, 12, 0, 0);
+            DockPanel.SetDock(line, Dock.Top);
+            body.Children.Add(line);
+            left -= height + 30;
+        }
+        if (Lines(lines.TakeLast(Math.Max(1, (int)((left - 18) / 20))), 11) is { } words)
+        {
+            var rule = CodeRooms.Hairline(12, 10);
+            DockPanel.SetDock(rule, Dock.Top);
+            body.Children.Add(rule);
+            words.VerticalAlignment = VerticalAlignment.Top;
+            body.Children.Add(words);
+        }
+        else body.Children.Add(new Border());
+        return W.Frame(header, body);
     }
 
-    private DockPanel Show(CommandResult r, CommandResult? failed = null)
+    /// <summary>The value, how old it is, and what went wrong since.</summary>
+    private StackPanel Value(CommandResult r, CommandResult? failed, double size, double small, int lines)
     {
-        var parts = new List<UIElement?>();
-        var isLong = r.Hero.Length > 12;
-        if (r.Problem != null) parts.Add(LocalParts.Fit(W.Number(r.Problem, 20, Ui.Alert)));
-        else if (r.Hero.Length == 0) parts.Add(W.Quiet("No output"));
-        else
-        {
-            var color = r.Alert ? Ui.Alert : Ui.Primary;
-            UIElement hero;
-            if (isLong) { var t = W.Wrapped(r.Hero, 15, color, 2); t.FontWeight = FontWeights.SemiBold; t.FontFamily = Ui.Display; hero = t; }
-            else
-            {
-                var unit = Ui.Text(Store.Setup.Unit, 12, Ui.Secondary);
-                unit.VerticalAlignment = VerticalAlignment.Bottom;
-                unit.Margin = new Thickness(0, 0, 0, 6);
-                hero = LocalParts.Fit(W.Line(3, W.Number(r.Hero, 32, color), Store.Setup.Unit.Length > 0 ? unit : null));
-            }
-            if (failed != null) hero.Opacity = 0.5;
-            parts.Add(hero);
-        }
-        if (failed?.Problem is { } problem) parts.Add(Ui.Text(problem, 10.5, Ui.Alert));
-        foreach (var line in (failed ?? r).Rest.TakeLast(failed != null ? 1 : isLong ? 2 : 3)) parts.Add(Ui.Text(line, 9.5, Ui.Secondary, family: Mono));
-        var content = W.Stack(2, [.. parts]);
-        content.VerticalAlignment = VerticalAlignment.Center;
-
+        var color = r.Problem != null || r.Alert ? Ui.Alert : Ui.Primary;
+        var text = r.Problem ?? r.Hero;
+        UIElement hero;
+        if (text.Length == 0) hero = Ui.Text("No output", small, Ui.Secondary, FontWeights.SemiBold, Ui.Display);
+        else if (text.Length <= 12) hero = CodeRooms.Hero(text, r.Problem == null ? Store.Setup.Unit : null, size, color);
+        else { var t = W.Wrapped(text, small, color, lines); (t.FontWeight, t.FontFamily) = (FontWeights.SemiBold, Ui.Display); hero = t; }
+        if (failed != null) hero.Opacity = 0.5;
         var ago = DateText.Short(r.At);
-        var age = Ui.Text(ago == "now" ? "just now" : $"{ago} ago", 9.5, Ui.Tertiary);
-        DockPanel.SetDock(age, Dock.Bottom);
-        var all = new DockPanel { LastChildFill = true, Background = Brushes.Transparent, ToolTip = string.Join("\n", (failed ?? r).Rest.Prepend(failed?.Problem ?? r.Problem ?? r.Hero).Where(l => l.Length > 0)) };
-        if (all.ToolTip is "") all.ToolTip = null;
-        all.Children.Add(age);
-        all.Children.Add(content);
-        return all;
+        var age = Ui.Text(ago == "now" ? "Just now" : $"{ago} ago", 11, Ui.Secondary);
+        return W.Stack(2, hero, failed?.Problem is { } problem ? Ui.Text(problem, 11.5, Ui.Alert, FontWeights.SemiBold) : null, age);
     }
+
+    private static FrameworkElement? Lines(IEnumerable<string> lines, double size)
+    {
+        List<UIElement?> all = [.. lines.Select(l => { var t = Ui.Text(l, size, Ui.Secondary, family: Mono); t.ToolTip = l; return t; })];
+        return all.Count == 0 ? null : W.Stack(size > 10 ? 5 : 3, [.. all]);
+    }
+
+    /// <summary>The numbers from just under their lowest, or a change of a few percent wouldn't show. Range says what they are.</summary>
+    private List<double> Shape()
+    {
+        double low = Store.History.Min(), high = Store.History.Max(), under = high == low ? 1 : (high - low) * 0.25;
+        return [.. Store.History.Select(v => v - low + under)];
+    }
+
+    /// <summary>How long the chart goes back.</summary>
+    private string Span()
+    {
+        var s = (Store.History.Count - 1.0) * Store.Setup.Seconds;
+        return s < 3600 ? $"{Math.Max(1, Math.Round(s / 60))} min ago" : s < 86_400 * 2 ? $"{Math.Round(s / 3600)} h ago" : $"{Math.Round(s / 86_400)} days ago";
+    }
+
+    private string Range()
+    {
+        static string F(double v) => Math.Abs(v) < 1000 ? v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : Format.Compact(v);
+        double low = Store.History.Min(), high = Store.History.Max();
+        return low == high ? $"always {F(low)}" : $"{F(low)} to {F(high)}";
+    }
+
+    private static string Every(int seconds) => Times.FirstOrDefault(t => t.Seconds == seconds).Title ?? $"{seconds} seconds";
 
     // ---- Options
 

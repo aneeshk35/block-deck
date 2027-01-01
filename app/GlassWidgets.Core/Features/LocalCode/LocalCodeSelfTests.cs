@@ -565,7 +565,10 @@ public sealed class LocalCodeWidgetsSelfTest : SelfTest
         var now = DateTime.UtcNow;
         CommandResult Read(int status, string o, string err = "", bool timedOut = false, string alert = "") => CommandResult.Read(new(status, o, err, timedOut), alert, now);
         var first = Read(0, "\n 42 \r\na\nb\nc\nd\n");
-        Check(first is { Hero: "42", Problem: null } && first.Rest.SequenceEqual(["b", "c", "d"]), "first line and last lines");
+        Check(first is { Hero: "42", Problem: null } && first.Rest.SequenceEqual(["a", "b", "c", "d"]) && first.Number == 42, "first line and the ones after it");
+        var many = Read(0, string.Join("\n", Enumerable.Range(0, 40)));
+        Check(many.Rest.Count == CommandResult.Most && many.Rest[^1] == "39", "only the last lines of a long output");
+        Check(Read(0, "1,204").Number == 1204 && Read(0, "53%").Number == 53 && Read(0, "all good").Number == null && Read(1, "4").Number == null, "numbers for the chart");
         var failed = Read(2, "x", "a\nbad flag");
         Check(failed is { Hero: "", Problem: "Exit 2" } && failed.Rest.SequenceEqual(["a", "bad flag"]), "exit code");
         Equal(Read(-1, "", timedOut: true).Problem, "Stopped after 30 s", "timeout");

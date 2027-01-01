@@ -2,7 +2,9 @@ namespace GlassWidgets.Features.LocalCode;
 
 /// <param name="Detail">"4 changed · 2 to push"</param>
 /// <param name="Since">When the oldest of this work was left there.</param>
-public sealed record UnpushedRow(string Path, string Title, string Detail, DateTime? Since);
+/// <param name="Changes">Files changed and not committed.</param>
+/// <param name="Commits">Commits that are only here.</param>
+public sealed record UnpushedRow(string Path, string Title, string Detail, DateTime? Since, int Changes = 0, int Commits = 0);
 
 public sealed class UnpushedStore : WidgetStore
 {
@@ -43,7 +45,7 @@ public sealed class UnpushedStore : WidgetStore
                 else if (tree is { IsMain: true, Branch: { } branch, HasUpstream: false, PullMerged: false } && (tree.Ahead ?? 0) == 0 && (!tree.InDefault || branch == repo.DefaultBranch)) parts.Add("no upstream");
                 if (parts.Count == 0) continue;
                 var title = tree.IsMain ? repo.Name : $"{repo.Name}/{tree.Branch ?? CodePath.Name(tree.Path)}";
-                rows.Add(new(tree.Path, title, string.Join(" · ", parts), dates.Min()));
+                rows.Add(new(tree.Path, title, string.Join(" · ", parts), dates.Min(), tree.Changes, (tree.PullMerged ? 0 : tree.Ahead ?? 0) + (tree.IsMain ? repo.StrayCommits : 0)));
             }
         // Oldest first. Projects with no date (only the upstream is missing) are the least pressing.
         return [.. rows.OrderBy(r => r.Since ?? DateTime.MaxValue).ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)];
@@ -51,8 +53,8 @@ public sealed class UnpushedStore : WidgetStore
 
     private void LoadSample()
     {
-        static UnpushedRow Row(string name, string detail, double hours) => new(@"C:\Users\me\code\" + name, name, detail, DateTime.UtcNow.AddHours(-hours));
-        Rows = [Row("portfolio", "only on this PC", 24 * 12), Row("orders", "2 to push", 75), Row("storefront", "6 changed · 1 to push", 27), Row("notes-cli", "1 changed", 3)];
+        static UnpushedRow Row(string name, string detail, double hours, int changes = 0, int commits = 0) => new(@"C:\Users\me\code\" + name, name, detail, DateTime.UtcNow.AddHours(-hours), changes, commits);
+        Rows = [Row("portfolio", "only on this PC", 24 * 12), Row("orders", "2 to push", 75, 0, 2), Row("storefront", "6 changed · 1 to push", 27, 6, 1), Row("infra", "3 on another branch", 22, 0, 3), Row("storefront/new-checkout", "4 changed", 5, 4), Row("notes-cli", "1 changed", 3, 1)];
         Scan = new() { Repos = [new("", @"C:\Users\me\code\orders")] };
     }
 

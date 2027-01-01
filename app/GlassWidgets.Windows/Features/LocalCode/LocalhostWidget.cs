@@ -119,7 +119,8 @@ internal sealed class LocalhostStore : WidgetStore
         Servers =
         [
             Server(1, 22, 3000, @"C:\Users\me\code\storefront", "Next.js"), Server(2, 131, 5173, @"C:\Users\me\code\dashboard", "Vite"),
-            Server(3, 1500, 8000, @"C:\Users\me\code\orders\api", "Uvicorn"), Server(4, 9000, 5432, "", "Postgres", true),
+            Server(3, 1500, 8000, @"C:\Users\me\code\orders\api", "Uvicorn"), Server(5, 47, 6006, @"C:\Users\me\code\design-system", "Storybook"), Server(6, 320, 8788, @"C:\Users\me\code\edge-cache", "Wrangler"),
+            Server(4, 9000, 5432, "", "Postgres", true),
         ];
         Loaded = true;
     }
@@ -150,17 +151,51 @@ internal sealed class LocalhostView(LocalhostStore store) : FeatureView<Localhos
         return W.Frame(W.HeaderNamed("Localhost", "server", !Store.Failed && Store.Loaded && servers.Count > 0 ? W.Quiet($"{servers.Count} running") : null), body, 7);
     }
 
+    /// <summary>Small: the one server, or how many there are and their ports. Large: two lines for each, with its folder.</summary>
+    protected override UIElement? Build(Room room)
+    {
+        if (room == Room.Medium) return null;
+        var servers = Store.Visible;
+        FrameworkElement header = W.HeaderNamed("Localhost", "server", room == Room.Large && !Store.Failed && Store.Loaded && servers.Count > 0 ? W.Quiet($"{servers.Count} running") : null);
+        if (Store.Failed) return W.Frame(header, CodeRooms.State(room, "warning", "Couldn't read the ports", "Windows didn't say which ports are in use.", CodeRooms.Next("Try again", Store.RefreshNow)));
+        if (!Store.Loaded) return W.Frame(header, CodeRooms.Waiting(room, "Looking for servers"));
+        if (servers.Count == 0) return W.Frame(header, CodeRooms.State(room, "moon", "No servers running", Store.Note.Text ?? (room == Room.Small ? "New ones show up here" : "Start one and it shows up here within ten seconds.")));
+        if (room == Room.Large) return W.Frame(header, CodeRooms.List(servers, CodeRooms.LargeBody, _page, p => { _page = p; Rebuild(); }, Tall, Row, Store.Note.Text, true));
+        var web = servers.Where(s => !s.IsService).ToList();
+        if ((web.Count == 1 ? web[0] : web.Count == 0 && servers.Count == 1 ? servers[0] : null) is { } only)
+            return CodeRooms.Small(header, null, CodeRooms.Hero($":{only.Port}", size: 38), Store.TitleOf(only), $"{(Store.TitleOf(only) == only.What ? "up" : only.What)} · {DateText.Short(only.Started)}", open: only.IsService ? null : () => Store.Open(only), tip: TipOf(only));
+        var some = web.Count > 0 ? web : servers;
+        return CodeRooms.Small(header, null, CodeRooms.Hero($"{some.Count}"), web.Count > 0 ? web.Count < servers.Count ? "dev servers" : "servers running" : "services running",
+            string.Join("  ", some.Take(3).Select(s => $":{s.Port}")) + (some.Count > 3 ? " …" : ""), tip: string.Join("\n", some.Select(s => $":{s.Port}  {Store.TitleOf(s)}")));
+    }
+
+    private FrameworkElement Tall(LocalServer s)
+    {
+        var title = Store.TitleOf(s);
+        var port = W.Number($":{s.Port}", 15, s.IsService ? Ui.Secondary : Ui.Primary);
+        port.Width = 56;
+        var detail = title == s.What ? $"Up {DateText.Short(s.Started)}" : $"{s.What} · {DateText.Short(s.Started)}";
+        return CodeRooms.Tall(port, title, detail, s.IsService ? null : () => Store.Open(s), TipOf(s), right: [LocalParts.CopyIcon($"Copy {s.Url}", s.Url), StopOf(s, title)]);
+    }
+
+    private static string TipOf(LocalServer s)
+    {
+        var tip = s.IsService ? $"{s.What} on port {s.Port}" : $"Open {s.Url}";
+        if (s.NoStop != null && s.StopCommand == null) tip += $". {s.NoStop}";
+        return tip;
+    }
+
+    private UIElement? StopOf(LocalServer s, string title) => Store.IsStopping(s) ? W.Quiet("Stopping")
+            : s.StopCommand is { } command ? LocalParts.CopyChip("Copy stop", command, $"Windows runs this in the background and may start it again. Run “{command}” in PowerShell as administrator to stop it for good.")
+            : s.NoStop == null ? Confirm($"stop.{s.Process}.{s.Port}.{s.Address}", "Stop", () => Store.Stop(s), tip: $"Stop {title}") : null;
+
     private DockPanel Row(LocalServer s)
     {
         var title = Store.TitleOf(s);
         var age = DateText.Short(s.Started);
         Action? open = s.IsService ? null : () => Store.Open(s);
-        var tip = s.IsService ? $"{s.What} on port {s.Port}" : $"Open {s.Url}";
-        if (s.NoStop != null && s.StopCommand == null) tip += $". {s.NoStop}";
-        UIElement? stop = Store.IsStopping(s) ? W.Quiet("Stopping")
-            : s.StopCommand is { } command ? LocalParts.CopyChip("Copy stop", command, $"Windows runs this in the background and may start it again. Run “{command}” in PowerShell as administrator to stop it for good.")
-            : s.NoStop == null ? Confirm($"stop.{s.Process}.{s.Port}.{s.Address}", "Stop", () => Store.Stop(s), tip: $"Stop {title}") : null;
-        var row = W.Row(title, title == s.What ? age : $"{s.What} · {age}", onClick: open, tip: tip, trailing: [LocalParts.CopyIcon($"Copy {s.Url}", s.Url), stop]);
+        var tip = TipOf(s);
+        var row = W.Row(title, title == s.What ? age : $"{s.What} · {age}", onClick: open, tip: tip, trailing: [LocalParts.CopyIcon($"Copy {s.Url}", s.Url), StopOf(s, title)]);
         var port = W.Number($":{s.Port}", 12, s.IsService ? Ui.Secondary : Ui.Primary);
         port.Width = 46;
         port.VerticalAlignment = VerticalAlignment.Center;

@@ -29,6 +29,8 @@ public sealed record ConnectionState(ConnectionWord Word = ConnectionWord.Checki
     public bool Vpn { get; init; }
     public int Checks { get; init; }
     public IReadOnlyList<double> History { get; init; } = [];
+    /// <summary>Like History but for the last half hour, for the large widget.</summary>
+    public IReadOnlyList<double> Longer { get; init; } = [];
 
     public string Title => Word switch
     {
@@ -51,8 +53,11 @@ public sealed record ConnectionState(ConnectionWord Word = ConnectionWord.Checki
             : rounds.Count >= 5 && loss >= 0.1 ? ConnectionWord.Patchy
             : dns >= 200 ? ConnectionWord.SlowDns
             : recent >= 150 ? ConnectionWord.Slow : ConnectionWord.Good;
-        return new(word) { Latency = latency, Dns = dns, Loss = loss, Vpn = vpn, Checks = rounds.Count, History = [.. rounds.Select(Best).OfType<double>()] };
+        return new(word) { Latency = latency, Dns = dns, Loss = loss, Vpn = vpn, Checks = rounds.Count, History = Times(rounds) };
     }
+
+    /// <summary>The time of every check that got an answer.</summary>
+    public static List<double> Times(IEnumerable<ConnectionRound> rounds) => [.. rounds.Select(Best).OfType<double>()];
 
     private static double? Best(ConnectionRound r) => new[] { r.Cloudflare.Ms, r.Microsoft.Ms }.Min();
 
@@ -305,6 +310,8 @@ public sealed class ConnectionStore : WidgetStore
 {
     public enum TestStep { Hidden, Asking, Running, Done, Failed }
 
+    /// <summary>Half an hour of checks. Only the last few decide how good the connection is.</summary>
+    private const int MostRounds = 90, Judged = 20;
     private List<ConnectionRound> _rounds = [];
     private DateTime _lastRound;
     private string _lastRoute = "";
@@ -317,7 +324,11 @@ public sealed class ConnectionStore : WidgetStore
     public ConnectionStore(bool sample) : base(sample, "connection")
     {
         Speed = Load<SpeedResult?>("speed", null);
-        if (sample) State = new(ConnectionWord.Good) { Latency = 14, Dns = 21, Loss = 0, Checks = 20, History = [15, 14, 17, 15, 13, 14, 22, 18, 15, 14, 14, 16, 31, 19, 15, 14, 13, 15, 16, 14] };
+        if (!sample) return;
+        double[] recent = [15, 14, 17, 15, 13, 14, 22, 18, 15, 14, 14, 16, 31, 19, 15, 14, 13, 15, 16, 14];
+        double[] before = [16, 15, 15, 18, 24, 21, 17, 15, 14, 15, 16, 15, 14, 17, 19, 16, 15, 42, 37, 23, 18, 16, 15, 14, 15, 17, 15, 14, 16, 15, 20, 26, 19, 16, 15, 14, 15, 14, 16, 15];
+        State = new(ConnectionWord.Good) { Latency = 14, Dns = 21, Loss = 0, Checks = 20, History = recent, Longer = [.. before, .. recent] };
+        Speed = new(412_000_000, 38_500_000, 436_000_000, DateTime.UtcNow.AddDays(-2));
     }
 
     public override TimeSpan Interval => TimeSpan.FromSeconds(20);
@@ -346,11 +357,11 @@ public sealed class ConnectionStore : WidgetStore
         if (route == null) { _rounds = []; Publish(() => State = new(ConnectionWord.Offline)); return; }
         var round = await ConnectionProbe.Round(route);
         if (Test == TestStep.Running) return;
-        _rounds = [.. _rounds.Append(round).TakeLast(20)];
+        _rounds = [.. _rounds.Append(round).TakeLast(MostRounds)];
         _lastRound = now;
         // Only matters once nothing else answers.
         var routerUp = round.Cloudflare.Ms == null && round.Microsoft.Ms == null ? await ConnectionProbe.RouterAnswers(route) : null;
-        var next = ConnectionState.Judge(_rounds, routerUp, route.Vpn);
+        var next = ConnectionState.Judge([.. _rounds.TakeLast(Judged)], routerUp, route.Vpn) with { Longer = ConnectionState.Times(_rounds) };
         Publish(() => State = next);
     }
 

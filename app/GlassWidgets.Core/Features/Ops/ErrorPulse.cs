@@ -182,7 +182,7 @@ public sealed class ErrorPulseStore : OpsStore
     public long Events => Issues.Sum(i => i.Events);
 
     /// <summary>Events per hour across every issue. Lists of different lengths end at the same hour.</summary>
-    internal List<double> Pulse()
+    public List<double> Pulse()
     {
         var all = new double[Issues.Count == 0 ? 0 : Issues.Max(i => i.Hours.Count)];
         foreach (var i in Issues) for (var h = 0; h < i.Hours.Count; h++) all[all.Length - i.Hours.Count + h] += i.Hours[h];
