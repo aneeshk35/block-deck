@@ -137,7 +137,9 @@ internal sealed class MainWindow : Window
         return Framed("Appearance", "How the widgets look on your desktop.",
             O.CardOf(O.Stack(O.Title("Look"),
                 O.Pick("Every widget", [(false, "Detailed"), (true, "Simple")], s.SimpleLook, m.SetSimpleLook, "Simple shows one big number or shape per widget. Click a widget for the rest."),
-                O.Pick("Lettering of the simple look", SimpleFont.All.Select(f => (f.Id, f.Title)), s.SimpleFont, m.SetSimpleFont))),
+                O.Pick("Lettering of the simple look", SimpleFont.All.Select(f => (f.Id, f.Title)), s.SimpleFont, m.SetSimpleFont),
+                O.Setting("Original text look", "The day in huge letters and your PC's numbers as plain text, straight on the wallpaper. Right-click either one for its lettering and color.",
+                    O.Button(s.TextLook ? "Turn off" : "Turn on", () => m.SetTextLook(!s.TextLook))))),
             O.CardOf(O.Stack(O.Title("Glass"),
                 O.Setting("Darkness", "Lighter glass shows more of your wallpaper. Darker glass is easier to read on busy wallpapers.", dark))),
             O.CardOf(O.Stack(O.Title("Size"),
@@ -389,7 +391,7 @@ internal sealed class WidgetsPage : StackPanel
             if (_shown == now || !IsLoaded) return;
             _shown = now;
             // Off, it shows made-up data: the real thing would need its accounts and tools.
-            var glass = new GlassPanel((now.Item2 ? 1 : _f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, now.Item2, _m.Settings.Shade, bare: _f.Spec.Fluid);
+            var glass = new GlassPanel((now.Item2 ? 1 : _f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, now.Item2, _m.Settings.Shade, bare: _f.Spec.Edgeless && !now.Item2, clear: _f.Spec.Bare);
             glass.Show(now.Item2 ? _f.Simple(!now.Item1) : _f.Detailed(!now.Item1));
             glass.LayoutTransform = new ScaleTransform(Scale, Scale);
             glass.IsHitTestVisible = false;

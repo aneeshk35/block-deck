@@ -145,6 +145,26 @@ internal sealed class WidgetManager : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// BlockDeck's first look: the day at the top in the middle and the numbers in the corner. Both on, or both off. The first
+    /// time each goes to the free spot closest to where it was back then.
+    /// </summary>
+    public void SetTextLook(bool on)
+    {
+        foreach (var kind in AppSettings.TextKinds.Where(k => IsOn(k) != on))
+        {
+            if (on && !Settings.Positions.ContainsKey(PlaceKey(kind)))
+            {
+                var screen = Screens()[0];
+                var span = SpanOf(kind);
+                var grid = new DesktopGrid(screen);
+                var old = new Box(kind == "textStats" ? screen.X : screen.X + (screen.Width - span.X) / 2, screen.Y, span.X, span.Y);
+                if (grid.Nearest(old, span, grid.TakenBy(_windows.Values.Select(w => w.Frame))) is { } cell && grid.Frame(cell, span) is var spot) Settings.Positions[PlaceKey(kind)] = [spot.X, spot.Y];
+            }
+            SetOn(kind, on);
+        }
+    }
+
     private string PlaceKey(string kind) => Settings.IsSimple(kind) ? "simple." + kind : kind;
 
     /// <summary>Where a widget was put, if that's on a monitor that's here now.</summary>
@@ -520,7 +540,7 @@ internal sealed class WidgetManager : IDisposable
         ClosePeek();
         if (same) { _peekOf = null; return; }
         var spec = anchor.Feature.Spec;
-        var glass = new GlassPanel(spec.Columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, false, Math.Max(Settings.Shade, 0.75), bare: spec.Fluid);
+        var glass = new GlassPanel(spec.Columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, false, Math.Max(Settings.Shade, 0.75), bare: spec.Edgeless, clear: spec.Bare);
         glass.Show(anchor.Feature.Detailed(false));
         var w = new Window
         {
@@ -575,7 +595,7 @@ internal sealed class WidgetManager : IDisposable
         if (w.Feature.Options != null) { Add($"{w.Feature.Spec.Title} options…", () => OptionsWindow.Show(w.Feature)); items.Add(new Separator()); }
         items.Add(new MenuItem { Header = SizeRow(w), StaysOpenOnClick = true, Focusable = false });
         items.Add(new Separator());
-        Add(w.Simple ? "Show details" : "Make this one simple", () => SetSimple(kind, !w.Simple));
+        if (!w.Feature.Spec.Bare) Add(w.Simple ? "Show details" : "Make this one simple", () => SetSimple(kind, !w.Simple));
         Add(Settings.SimpleLook ? "Detailed look for all" : "Simple look for all", () => SetSimpleLook(!Settings.SimpleLook));
         items.Add(new Separator());
         Add("Clean Up", () => Arrange(Arrangement.Nearest));

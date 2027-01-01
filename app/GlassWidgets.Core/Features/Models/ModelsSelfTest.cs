@@ -225,6 +225,7 @@ internal sealed class ModelsCreditsSelfTest : SelfTest
         Apply(0, new(new CreditBalance(30, 20)), "home");
         Near(Apply(24, new(new CreditBalance(26, 24)), "home").PerDay, 4, "same account keeps its pace");
         var store = new CreditsLeftStore(true);
+        Equal($"{store.Total:F2} {store.History(CreditProvider.Runpod).Count} {store.History(CreditProvider.HuggingFace).Count} {CreditsLeftStore.Speed(store.Rows[0])} {CreditsLeftStore.Speed(new(CreditProvider.Xai, 4))}", "156.70 15 0 $4.40 a day ", "what the large shape adds");
         store.Show(state);
         Equal($"{store.Glance(H(24)).Value} {store.Glance(H(24)).Caption}", "$26.00 about 6 days left", "one provider");
         var failed = Apply(27, CreditOutcome.Failed(ModelsProblem.Offline), "home");
@@ -283,11 +284,12 @@ internal sealed class ModelsCatalogSelfTest : SelfTest
 
         var board = new ModelBoardStore(true);
         Equal($"{board.NewCount} {board.Glance(DateTime.UtcNow).Value} {board.Glance(DateTime.UtcNow).Caption}", "3 3 new models", "board sample");
-        Equal(ModelBoardStore.Retiring(board.Shown, DateTime.UtcNow).Select(m => m.Name), ["Codestral 2508", "GPT-4.1 Mini"], "board sample retiring");
+        Equal(ModelBoardStore.Retiring(board.Shown, DateTime.UtcNow).Select(m => m.Name), ["Codestral 2508", "GPT-4.1 Mini", "Command R7B", "Qwen2.5 Coder"], "board sample retiring");
+        Check(board.Shown.Count >= 10, "enough for the large shape");
         board.SetMaker("MoonshotAI", true);
         Equal(board.Glance(DateTime.UtcNow).Caption, "Kimi K3.2 Flash", "one new model is named");
         board.SetMakers(["Mistral"]);
-        Equal(board.Glance(DateTime.UtcNow).Caption, "Codestral 2508", "nothing new");
+        Equal(board.Glance(DateTime.UtcNow).Caption, "Devstral 4", "nothing new");
         board.SetMakers(["Nobody"]);
         Equal($"{board.Glance(DateTime.UtcNow).Caption} {board.AllMakers.Any(m => m.Name == "Nobody")}", "none from your makers True", "a picked maker that's gone can still be unpicked");
         Equal(board.AllMakers[0].Name, "Anthropic", "biggest maker first");
@@ -447,6 +449,9 @@ internal sealed class ModelsTokensSelfTest : SelfTest
         string Write(string name, byte[] data) { var p = Path.Combine(dir, name); File.WriteAllBytes(p, data); return p; }
         string a = Write("one.md", "Hello there, reader."u8.ToArray()), b = Write("two.md", "Second file."u8.ToArray()), empty = Write("empty.txt", []), picture = Write("p.png", [0x89, 0x50, 0, 1]);
         var s = new TokenCounterStore(true);
+        var others = s.Elsewhere(3);
+        Equal(others.Select(o => o.Model.Maker), ["Mistral", "MoonshotAI", "Qwen"], "the same text at other makers");
+        Check(others.All(o => o.Cost > 0), "and what it costs there");
         string Say() => s.Trouble is { } t ? TokenCounterStore.Text(t) : s.Counted?.Source ?? "nothing";
         async Task<string> Files(params string[] files) { await s.Count(files); return Say(); }
         Equal(await Files(a), "one.md", "one file");
@@ -467,6 +472,7 @@ internal sealed class ModelsTokensSelfTest : SelfTest
         var slow = s.Count(Times("word ", 1_000_000), "slow");
         s.Clear();
         await slow;
+        Equal(s.Elsewhere(3).Count, 0, "nothing to compare without a text");
         Equal($"{Say()} {s.Working} {s.Glance(DateTime.UtcNow).Caption}", "nothing False count some text", "cleared while counting");
         s.Fail(CountTrouble.NothingCopied);
         Equal(s.Glance(DateTime.UtcNow).Caption, "couldn't count that", "trouble in the simple look");

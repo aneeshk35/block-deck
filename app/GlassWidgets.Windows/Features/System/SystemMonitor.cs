@@ -33,7 +33,7 @@ internal sealed record HeavyApp(string Name, double Memory);
 internal sealed record NetLink(string Name, bool Wireless, double Speed, double Received, double Sent);
 
 /// <summary>CPU, memory, disk and network speed, read every 2 seconds. The last two minutes are kept, only in memory.</summary>
-internal sealed class SystemStore : WidgetStore
+internal class SystemStore : WidgetStore
 {
     /// <summary>How many readings are kept.</summary>
     public const int Kept = 60;
@@ -83,6 +83,9 @@ internal sealed class SystemStore : WidgetStore
     /// <summary>Nothing has been read yet.</summary>
     public bool Waiting => MemoryTotal <= 0;
 
+    /// <summary>For a store that shows more than this. Reads it off the UI thread and returns what puts it in place.</summary>
+    protected virtual Action? More() => null;
+
     public override async Task Refresh()
     {
         // Speeds are measured between two readings. With none, or one from before the widget was covered, take one now.
@@ -90,8 +93,10 @@ internal sealed class SystemStore : WidgetStore
         if (fresh) { _reader.Sample(); await Task.Delay(500); }
         var s = _reader.Sample();
         _read = DateTime.UtcNow;
+        var more = More();
         Publish(() =>
         {
+            more?.Invoke();
             // Bars stand side by side, so readings from before a pause would look like they just happened.
             if (fresh) foreach (var past in new[] { CpuPast, MemoryPast, History, UpPast }) past.Clear();
             (Cpu, MemoryUsed, MemoryTotal, Down, Up, Uptime) = (s.Cpu, s.MemUsed, s.MemTotal, s.Down, s.Up, TimeSpan.FromMilliseconds(Environment.TickCount64));

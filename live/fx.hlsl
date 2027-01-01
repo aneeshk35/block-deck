@@ -54,7 +54,7 @@ float3 scene(float2 p){
 #endif
  float3 c=pic(here).rgb;
 #ifdef CLOUDS            // the sky moves on
- if(m.b>.01){float3 k=stream(at,float2(CLOUDS*WIND,CLOUDS*.06),34.,700.);c=lerp(c,k,m.b);}
+ if(m.b>.01){float3 k=stream(at,float2(CLOUDS*WIND,CLOUDS*.06),34.,700.);c=lerp(c,k,smoothstep(.72,.98,m.b)*smoothstep(.5,.95,whats(at+float2(0,16)).b)*smoothstep(.5,.95,whats(at+float2(14,0)).b)*smoothstep(.5,.95,whats(at-float2(14,0)).b));}
 #endif
 #ifdef WATER             // ripples, bigger when closer, with light dancing on them
  if(m.g>.01){float s=lerp(9.,64.,z.r*z.r);float2 q=at*float2(1.,2.6);float2 r=ripple(q,s*2.2,.55)+.6*ripple(q*1.7+40.,s*.9,.9);
@@ -70,7 +70,7 @@ float3 scene(float2 p){
  if(z.b>.01){float3 f=stream(at,float2(LAVA*.5,LAVA),9.,120.);float n=fbm(at/90.+float2(t*.05,-t*.08),4);f*=.72+.75*n;f+=float3(.30,.08,.0)*smoothstep(.5,.8,n)*lum(f);c=lerp(c,f,z.b);}
 #endif
 #ifdef STARLIGHT         // stars that twinkle, now and then one that falls
- if(m.b>.01){float s=stars(at,46.,.42,1.)+.7*stars(at+900.,27.,.30,5.);float l=lum(c);float n=vn(at/3.1+t*1.6);c+=m.b*STARLIGHT*(s*(1.-smoothstep(.10,.42,l))*float3(.80,.88,1.)*(.35+.65*n)+c*smoothstep(.45,.8,l)*(n-.5)*.5);
+ if(m.b>.01){float s=stars(at,46.,.42,1.)+.7*stars(at+900.,27.,.30,5.);float l=lum(c);float ar=.25*(lum(pic(at+float2(5,0)).rgb)+lum(pic(at-float2(5,0)).rgb)+lum(pic(at+float2(0,5)).rgb)+lum(pic(at-float2(0,5)).rgb));float n=vn(at/17.+t*1.3);c+=m.b*STARLIGHT*(s*(1.-smoothstep(.10,.42,l))*float3(.80,.88,1.)*(.35+.65*n)+c*smoothstep(.10,.30,l-ar)*(n-.45)*1.5);
   float k=floor(t/19.);float3 h=h33(float2(k,7.));float u=(t-k*19.-4.)*1.15;if(u>0.&&u<1.&&h.z<.8){float2 a=float2(300.+2400.*h.x,60.+430.*h.y),v=normalize(float2(h.z>.4?1.:-1.,.42)),d=at-a-v*u*900.;float s0=dot(d,v);float w=abs(dot(d,float2(-v.y,v.x)));c+=m.b*smoothstep(1.9,.2,w)*smoothstep(-260.,0.,s0)*step(s0,0.)*sin(u*3.14)*float3(.9,.95,1.);}}
 #endif
 #ifdef AURORA            // curtains of light
@@ -135,7 +135,7 @@ float3 scene(float2 p){
  {float2 q=p+float2(9.*sin(p.y/60.+t*1.3),0);float a=motes(q,110.,4.,float2(0,-46.),.35,4.)*.5+motes(q,260.,8.,float2(0,-70.),.35,5.)*.35;c+=float3(.55,.85,1.)*a*BUBBLES;}
 #endif
 #ifdef CAUSTICS          // light playing under water
- {float2 q=at/float2(150.,90.);float a=vn(q+float2(t*.35,t*.12)),b=vn(q*1.35-float2(t*.28,-t*.17)+5.);float k=pow(saturate(1.-abs(a-b)*3.6),5.);c+=c*k*CAUSTICS*1.3*smoothstep(0.,.5,z.r+.25);}
+ {float2 q=at/float2(74.,46.)/lerp(.7,1.5,z.r);q+=.5*(vn2(q*.6+t*.11)-.5);float a=vn(q+float2(t*.30,t*.10)),b=vn(q*1.3-float2(t*.24,-t*.15)+5.),d=vn(q*.21+t*.05);float k=pow(saturate(1.-abs(a-b)*2.7),4.)*smoothstep(.30,.65,d);c+=c*k*CAUSTICS*1.1*(1.-m.g)*(1.-m.b)*smoothstep(.08,.45,z.r)*smoothstep(.10,.45,lum(c));}
 #endif
 #ifdef OVER
  c=OVER(c,at,m,z);

@@ -25,6 +25,11 @@ internal sealed class AppSettingsSelfTest : SelfTest
         Read("""{"Version":2,"Sizes":{"clock":[8,6]},"Later":{"a":[1,"x"]}}""").Save();
         var kept = File.ReadAllText(path).Replace(" ", "").Replace("\r", "").Replace("\n", "");
         Check(kept.Contains("\"Sizes\":{\"clock\":[8,6]}") && kept.Contains("\"Later\":{\"a\":[1,\"x\"]}"), "what other versions saved stays");
+        var text = Read("""{"Version":2,"SimpleLook":true,"Enabled":["textClock","clock"]}""");
+        Check(!text.TextLook && text.IsSimple("clock") && !text.IsSimple("textClock"), "the text widgets have one look");
+        text.Enabled.Add("textStats");
+        text.Save();
+        Check(text.TextLook && !File.ReadAllText(path).Contains("TextLook"), "the original text look is those two being on");
         Check(Read("{ not json").Enabled.Count > 0 && File.Exists(path + ".bad"), "a broken file is kept aside");
 
         File.Delete(path);

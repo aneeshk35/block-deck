@@ -45,7 +45,7 @@ internal sealed class GlassWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         UseLayoutRounding = true;
         var scale = WidgetSizes.Scale(simple, span);
-        _glass = new GlassPanel(span.X, span.Y, simple, tint, scale, feature.Spec.Fluid && !simple);
+        _glass = new GlassPanel(span.X, span.Y, simple, tint, scale, feature.Spec.Edgeless && !simple, feature.Spec.Bare);
         Width = _glass.Width;
         Height = _glass.Height;
         _glass.Show(simple ? feature.Simple(false) : feature.Detailed(false, WidgetSizes.RoomOf(span)), scale);
@@ -68,7 +68,7 @@ internal sealed class GlassWindow : Window
     /// <summary>Where the glass is, in pixels of the whole desktop.</summary>
     public GlassShare.Pane? Pane(double tint)
     {
-        if (Handle == IntPtr.Zero || !IsVisible || Pixels is not { Width: > 20 } r) return null;
+        if (Feature.Spec.Bare || Handle == IntPtr.Zero || !IsVisible || Pixels is not { Width: > 20 } r) return null;
         var k = r.Width / Width;
         var e = GlassPanel.Edge * k;
         return new(r.Left + e, r.Top + e, r.Right - e, r.Bottom - e, GlassPanel.Corner * k, tint, k);
@@ -80,7 +80,7 @@ internal sealed class GlassWindow : Window
     public void Glaze(bool drawn)
     {
         _glass.OwnGlass = !drawn;
-        if (drawn || Handle == IntPtr.Zero || Pixels is not { } r) return;
+        if (drawn || Feature.Spec.Bare || Handle == IntPtr.Zero || Pixels is not { } r) return;
         var e = (int)Math.Round(GlassPanel.Edge * r.Width / Width);
         r.Inflate(-e, -e);
         _glass.SetBehind(StillGlass.Behind(r));

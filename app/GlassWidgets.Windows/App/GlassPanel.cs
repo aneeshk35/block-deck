@@ -23,8 +23,8 @@ internal sealed class GlassPanel : Grid
     /// <summary>The corner to drag for another size. Hidden until the pointer is on the widget.</summary>
     public Border Grip { get; } = MakeGrip();
 
-    /// <summary>`bare`: the content goes right up to the edge.</summary>
-    public GlassPanel(double width, double height, bool simple, double tint, double scale = 1, bool bare = false)
+    /// <summary>`bare`: the content goes right up to the edge. `clear`: no glass at all, only the content on the wallpaper.</summary>
+    public GlassPanel(double width, double height, bool simple, double tint, double scale = 1, bool bare = false, bool clear = false)
     {
         _padding = simple || bare ? 0 : 16;
         var round = new CornerRadius(Corner);
@@ -37,7 +37,7 @@ internal sealed class GlassPanel : Grid
         // Light from the upper left, caught by the rim there and again across from it.
         _own.Children.Add(new Border { Margin = new Thickness(Edge), CornerRadius = round, Background = Sheen });
         _own.Children.Add(new Border { Margin = new Thickness(Edge), CornerRadius = round, BorderThickness = new Thickness(1.2), BorderBrush = Rim });
-        Children.Add(_own);
+        if (!clear) Children.Add(_own);
         // Almost clear, not clear: Windows lets clicks fall through fully clear pixels.
         Holder = new Border { Margin = new Thickness(Edge), CornerRadius = round, Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
         Children.Add(Holder);

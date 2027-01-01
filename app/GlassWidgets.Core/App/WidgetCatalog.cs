@@ -22,6 +22,10 @@ public sealed record WidgetSpec(string Id, string Title, string Summary, Categor
     public int Columns => Wide ? 2 : 1;
     /// <summary>Lays itself out for whatever size it has, edge to edge, instead of being drawn bigger.</summary>
     public bool Fluid { get; init; }
+    /// <summary>No glass: the content is straight on the wallpaper. It has one look, so "simple" changes nothing.</summary>
+    public bool Bare { get; init; }
+    /// <summary>The content goes right up to the edge.</summary>
+    public bool Edgeless => Fluid || Bare;
 }
 
 public static class WidgetCatalog
@@ -96,6 +100,8 @@ public static class WidgetCatalog
         new("connection", "Connection Check", "Whether your internet is really OK", Category.ThisPc, false),
         new("diskRescue", "Disk Space Rescue", "Free space, and big folders you can rebuild", Category.ThisPc, true),
         new("blockDeck", "BlockDeck", "The look that's on, with next, rain and Hide all", Category.Everyday, true) { Fluid = true },
+        new("textClock", "Text clock", "The day, date and time in big letters straight on your wallpaper", Category.Everyday, true) { Bare = true },
+        new("textStats", "Text stats", "CPU, memory, graphics, disk and network as plain lines of text", Category.ThisPc, true) { Bare = true },
         new("schoolWork", "Schoolwork", "What's due, what's missing and your grades, from Home Access Center and Google Classroom", Category.School, true, Need.School),
     ];
 

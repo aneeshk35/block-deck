@@ -105,7 +105,7 @@ internal static class Offscreen
             var simple = f.Simple(sample: true);
             foreach (var (view, plain) in new (UIElement, bool)[] { (detailed, false), (simple, true) })
             {
-                var glass = new GlassPanel((plain ? 1 : f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, plain, AppSettings.DefaultTint, bare: f.Spec.Fluid);
+                var glass = new GlassPanel((plain ? 1 : f.Spec.Columns) * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, plain, AppSettings.DefaultTint, bare: f.Spec.Edgeless && !plain, clear: f.Spec.Bare);
                 glass.Show((FrameworkElement)view);
                 row.Children.Add(glass);
             }
@@ -145,7 +145,7 @@ internal static class Offscreen
             foreach (var size in WidgetSizes.All)
             {
                 var scale = WidgetSizes.Scale(plain, size.Span);
-                var glass = new GlassPanel(size.Span.X, size.Span.Y, plain, AppSettings.DefaultTint, scale, f.Spec.Fluid);
+                var glass = new GlassPanel(size.Span.X, size.Span.Y, plain, AppSettings.DefaultTint, scale, f.Spec.Edgeless && !plain, f.Spec.Bare);
                 FrameworkElement view = plain ? f.Simple(true) : f.Detailed(true, size.Room);
                 glass.Show(view, scale);
                 row.Children.Add(glass);
@@ -164,24 +164,29 @@ internal static class Offscreen
     }
 
     /// <summary>Content that needs more height than a widget has is cut off, so it counts as a problem.</summary>
-    private static void Overflow(string kind, FeatureView view)
+    private static void Overflow(string kind, FeatureView view) { foreach (var cut in CutOff(view)) Problem($"{kind}: {cut}"); }
+
+    /// <summary>The words that stick out of a view that has been laid out.</summary>
+    public static List<string> CutOff(FeatureView view)
     {
-        if (view.Content is not FrameworkElement content) return;
+        var found = new List<string>();
+        if (view.Content is not FrameworkElement content) return found;
         double w = view.ActualWidth, h = view.ActualHeight;
         void Walk(DependencyObject d)
         {
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
             {
                 var c = VisualTreeHelper.GetChild(d, i);
-                if (c is TextBlock { IsVisible: true, ActualHeight: > 0 } t && t.Text.Length > 0)
+                if (c is TextBlock { Visibility: Visibility.Visible, ActualHeight: > 0 } t && t.Text.Length > 0)
                 {
                     var b = t.TransformToAncestor(view).TransformBounds(new Rect(t.RenderSize));
-                    if (b.Bottom > h + 3 || b.Right > w + 3 || b.Left < -3 || b.Top < -3) Problem($"{kind}: \"{t.Text}\" is outside the widget ({b.Left:0},{b.Top:0})-({b.Right:0},{b.Bottom:0}) of {w:0}x{h:0}");
+                    if (b.Bottom > h + 3 || b.Right > w + 3 || b.Left < -3 || b.Top < -3) found.Add($"\"{t.Text}\" is outside the widget ({b.Left:0},{b.Top:0})-({b.Right:0},{b.Bottom:0}) of {w:0}x{h:0}");
                 }
                 Walk(c);
             }
         }
         Walk(content);
+        return found;
     }
 
     // ---- The real thing
