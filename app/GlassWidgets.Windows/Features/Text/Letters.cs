@@ -19,6 +19,7 @@ internal sealed class Letters : FrameworkElement
 {
     private static readonly Brush Shadow = Ui.Hex("#96000000"), Strip = Ui.Hex("#73000000");
     private static readonly Pen Edge = Frozen(new Pen(Ui.Hex("#70000000"), 2.4) { LineJoin = PenLineJoin.Round });
+    private static readonly Pen Outline = Frozen(new Pen(Ui.Hex("#78000000"), 2.2) { LineJoin = PenLineJoin.Miter });
     private static Pen Frozen(Pen p) { p.Freeze(); return p; }
     private static readonly Lazy<GlyphTypeface> PixelFont = new(() =>
     {
@@ -109,7 +110,17 @@ internal sealed class Letters : FrameworkElement
             dc.DrawGeometry(brush, null, _shape);
             dc.Pop();
         }
-        if (_pixel) Word(_unit, _unit, Shadow);
+        if (_pixel)
+        {
+            if (!_strip)
+            {
+                // White letters on a white cloud: a thin dark line around them keeps them readable.
+                dc.PushTransform(new TranslateTransform(0, _base));
+                dc.DrawGeometry(null, Outline, _shape);
+                dc.Pop();
+            }
+            Word(_unit, _unit, Shadow);
+        }
         else
         {
             // Thin letters need an edge of their own: a soft shadow alone is lost on a bright sky.

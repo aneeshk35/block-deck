@@ -73,7 +73,7 @@ float3 scene(float2 p){
   #ifdef RAINFALL
   r+=drops(at*float2(1.,2.4),lerp(16.,74.,z.r),1.15,.75,3.)*1.1*RAINFALL;
   #endif
-  float2 o=r*float2(.55,1.)*lerp(2.2,13.,z.r)*WATER;o*=whats(at+o).g;float3 w=pic(at+o).rgb;float l=lum(w);float sp=pow(saturate(r.y*.9+.15),3.);w+=w*sp*smoothstep(.15,.45,l)*(1.-.88*smoothstep(.38,.72,l))*.5*WATER;w*=1.+.06*r.x*WATER;c=lerp(c,w,m.g);}
+  float2 o=r*float2(.55,1.)*lerp(1.9,6.2,z.r)*WATER;o*=whats(at+o).g;float3 w=pic(at+o).rgb;float l=lum(w);float sp=pow(saturate(r.y*.9+.15),3.);w+=w*sp*smoothstep(.15,.45,l)*(1.-.88*smoothstep(.38,.72,l))*lerp(.5,.28,z.r)*WATER;w*=1.+.06*r.x*WATER;c=lerp(c,w,m.g);}
 #endif
 #ifdef FALLS             // falling water
  if(z.b>.01){float3 f=stream(at,float2(0.,FALLS),.9+.6*far,38.);float n=vn(float2(at.x/5.,at.y/60.-t*3.4))*.6+vn(float2(at.x/11.,at.y/120.-t*2.5))*.6;f*=.80+.42*n;c=lerp(c,f,z.b);}

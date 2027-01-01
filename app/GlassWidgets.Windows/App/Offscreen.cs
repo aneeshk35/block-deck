@@ -17,6 +17,7 @@ namespace GlassWidgets.Windows;
 ///   --selftest [groups]              every self-test
 ///   --widget-sheet dir [kinds]       both looks of every widget as pictures
 ///   --window-preview dir             every page of the app window as a picture
+///   --desk-picture dir kind:size:x,y ...   widgets without their glass on a clear 3000 x 1920 desk, and glass.txt with where the engine's --shot draws it
 ///   --smoke dir [seconds]            the real app with every widget on, for a while, then a picture of the screen
 ///   --lantern-test dir [shapes]      the Lantern Room's real room for a minute, with what it costs (see LanternTest)
 ///   --desktop-test dir               widgets between the wallpaper and other windows, with a real mouse (see DesktopTest)
@@ -24,7 +25,7 @@ namespace GlassWidgets.Windows;
 /// </summary>
 internal static class Offscreen
 {
-    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--window-preview", "--smoke", "--desktop-test", "--resize-test", "--lantern-test"];
+    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--desk-picture", "--window-preview", "--smoke", "--desktop-test", "--resize-test", "--lantern-test"];
     public static bool Handles(string[] args) => Modes.Contains(args[0]);
 
     private static readonly StringBuilder Report = new();
@@ -53,7 +54,7 @@ internal static class Offscreen
         else
         {
             app.Prepare();
-            var job = args[0] == "--widget-sheet" ? (Action)(() => Widgets(dir, args.Skip(2).ToHashSet())) : () => MainWindow.Pages(dir, Save, Problem);
+            var job = args[0] == "--desk-picture" ? () => Desk(dir, args[2..]) : args[0] == "--widget-sheet" ? (Action)(() => Widgets(dir, args.Skip(2).ToHashSet())) : () => MainWindow.Pages(dir, Save, Problem);
             app.Startup += (_, e) => { };
             app.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { try { job(); } catch (Exception e) { Problem(e.ToString()); } Dispatcher.ExitAllFrames(); });
             Dispatcher.Run();
@@ -93,6 +94,29 @@ internal static class Offscreen
         var w = new Window { Content = new Canvas { Children = { e } }, Width = 200, Height = 200, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual };
         w.Show();
         return w;
+    }
+
+    private static void Desk(string dir, string[] places)
+    {
+        var desk = new Canvas { Width = 3000, Height = 1920 };
+        var glass = new List<string>();
+        foreach (var p in places.Select(x => x.Split(':')))
+        {
+            var f = FeatureRegistry.Find(p[0])!;
+            var at = p[2].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var size = WidgetSizes.All.First(x => x.Room.ToString().StartsWith(p[1], StringComparison.OrdinalIgnoreCase));
+            var scale = WidgetSizes.Scale(false, size.Span);
+            var panel = new GlassPanel(size.Span.X, size.Span.Y, false, AppSettings.DefaultTint, scale, f.Spec.Edgeless, f.Spec.Bare) { OwnGlass = false };
+            panel.Show(f.Detailed(true, size.Room), scale);
+            Canvas.SetLeft(panel, at[0] - GlassPanel.Edge);
+            Canvas.SetTop(panel, at[1] - GlassPanel.Edge);
+            desk.Children.Add(panel);
+            if (!f.Spec.Bare) glass.Add(FormattableString.Invariant($"{at[0]},{at[1]},{at[0] + size.Span.X},{at[1] + size.Span.Y},{GlassPanel.Corner},{AppSettings.DefaultTint},1,1"));
+        }
+        var w = Host(desk);
+        Save(desk, Path.Combine(dir, "desk.png"), 1);
+        w.Close();
+        File.WriteAllText(Path.Combine(dir, "glass.txt"), string.Join(';', glass));
     }
 
     private static void Widgets(string dir, HashSet<string> only)
