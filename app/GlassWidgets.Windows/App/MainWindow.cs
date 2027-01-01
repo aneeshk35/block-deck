@@ -183,6 +183,26 @@ internal sealed class MainWindow : Window
             catch (Exception e) { problem($"{id}{kind}: {e}"); }
         }
         App.LooksOnly = false;
+        Looks.Core.SkinsForTest = null;
+        // The page inside Looks: before there's a key, with photos, with none, and when Unsplash says no.
+        foreach (var (kind, count, status) in new[] { ("-key", 12, 200), ("", 12, 200), ("-none", 0, 200), ("-limit", 12, 403), ("-narrow", 12, 200) })
+        {
+            try
+            {
+                UnsplashPage.Forget();
+                Photos.ApiForTest = _ => UnsplashSample.Make(count, status);
+                if (kind == "-key") Secrets.Remove(ServiceKey.Unsplash); else Secrets.Set(ServiceKey.Unsplash, new() { ["key"] = UnsplashSample.Key });
+                var inside = new UnsplashPage(() => { });
+                var page = new Border { Child = inside, Padding = new Thickness(28), Background = O.Page, Width = kind == "-narrow" ? 530 : 830 };
+                var w = Offscreen.Host(page);
+                for (var i = 0; i < 500 && inside.Waiting > 0; i++) { page.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); System.Threading.Thread.Sleep(10); }
+                if (inside.Waiting > 0) problem($"unsplash{kind}: never finished");
+                save(page, Path.Combine(dir, $"unsplash{kind}.png"), 1.25);
+                w.Close();
+            }
+            catch (Exception e) { problem($"unsplash{kind}: {e}"); }
+        }
+        Photos.ApiForTest = null;
     }
 }
 
@@ -422,7 +442,7 @@ internal sealed class KeysList : ContentControl
 
     private void Fill()
     {
-        var rows = new List<UIElement?> { O.Title("Keys"), O.Note("Only for the widgets named. Each key is only sent to its own service.") };
+        var rows = new List<UIElement?> { O.Title("Keys"), O.Note("Only for what's named. Each key is only sent to its own service.") };
         foreach (var k in ServiceKey.All)
         {
             var has = Secrets.Has(k);
