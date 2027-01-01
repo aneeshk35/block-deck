@@ -13,31 +13,53 @@ namespace GlassWidgets.Windows.Features.Day;
 
 internal sealed class TimeZonesView : FeatureView<TimeZonesStore>
 {
-    /// <summary>One column has room for the city; more people go in two.</summary>
+    /// <summary>One column has room for the city; more people go in two. Large has a line for each one's day.</summary>
     private const int OneColumn = 4, Most = 8;
 
-    private readonly Border _top = new(), _people = new() { Margin = new Thickness(0, 4, 0, 0) };
+    private readonly Border _top = new(), _people = new();
     private readonly DayStrip _strip = new();
-    private readonly DockPanel _root;
+    private DockPanel? _root;
+    private Room _rooted;
 
-    public TimeZonesView(TimeZonesStore store) : base(store)
-    {
-        _root = DayUi.Dock(_top, _strip, _people);
+    public TimeZonesView(TimeZonesStore store) : base(store) =>
         // Drawn right away: a redraw by the store waits until the mouse is let go.
-        _strip.Moved += place => { Store.ScrubTo(place); Fill(); };
-    }
+        _strip.Moved += place => { Store.ScrubTo(place); Fill(Room); };
 
     protected override TimeSpan? Tick => DayClock.ToNextMinute(DateTime.UtcNow);
 
-    protected override UIElement Build()
+    protected override UIElement Build() => Build(Room)!;
+
+    protected override UIElement? Build(Room room)
     {
         if (Store.People.Count == 0)
-            return W.Frame(W.Header("timeZones"), W.Hint("See what time it is for the people you work with, and when you're all awake.", "Add someone", () => DayUi.OpenOptions(Store)));
-        Fill();
+            return W.Frame(W.Header("timeZones"), DayUi.Ask(room, "globe", room == Room.Small ? "What time is it for them?" : "Your team's time", "See what time it is for the people you work with, and when you're all awake.", "Add someone", () => DayUi.OpenOptions(Store)));
+        if (room == Room.Small) return Square();
+        if (_root == null || _rooted != room)
+        {
+            // Put together once for each shape: the strip has to stay where it is while it's being dragged.
+            foreach (var part in new FrameworkElement[] { _top, _people, _strip }) (part.Parent as Panel)?.Children.Remove(part);
+            _rooted = room;
+            _people.Margin = new Thickness(0, room == Room.Large ? 12 : 4, 0, 0);
+            _root = DayUi.Dock(_top, _strip, _people);
+        }
+        Fill(room);
         return _root;
     }
 
-    private void Fill()
+    /// <summary>The first one's time, and two more.</summary>
+    private UIElement Square()
+    {
+        var now = DateTime.UtcNow;
+        var first = Store.People[0];
+        var rest = W.Stack(0, [.. Store.People.Skip(1).Take(2).Select(p => W.Split(Ui.Text(p.Title, 12, Ui.Secondary), W.Number(p.TimeZone is { } z ? DayClock.Full(now, z) : "–", 12, Ui.Primary))).Select(r => { r.Height = 19; return r; })]);
+        var suffix = first.TimeZone is { } zone ? DayClock.Suffix(now, zone) : "";
+        var time = DayUi.Shrink(W.Line(4, DayUi.Big(first.TimeZone is { } z ? DayClock.Time(now, z) : "–", 42), suffix.Length == 0 ? null : Ui.Text(suffix, 11, Ui.Secondary, FontWeights.Medium)));
+        var day = first.TimeZone is { } there ? TimeZonesStore.DayWord(TimeZonesStore.DayOffset(now, there)) : "";
+        var name = W.Split(Ui.Text(first.Title, 14, null, FontWeights.SemiBold), day.Length == 0 ? null : W.Quiet(day));
+        return DayUi.Dock(W.Stack(0, name, time), rest.Children.Count == 0 ? W.Quiet(first.TimeZone is { } far ? $"{(first.Name.Length > 0 ? first.City + ", " : "")}{TimeZonesStore.Apart(now, far)}" : first.City) : W.Stack(0, DayUi.Hair(6), rest), new Grid());
+    }
+
+    private void Fill(Room room)
     {
         var now = DateTime.UtcNow;
         var day = TimeZonesStore.Day(now);
@@ -55,10 +77,35 @@ internal sealed class TimeZonesView : FeatureView<TimeZonesStore>
         }
 
         var people = Store.People.Take(Most).ToList();
-        StackPanel Column(IEnumerable<TimeZonesStore.Person> part, bool wide) => W.Stack(0, [.. part.Select(p => Line(p, shown, wide))]);
-        var half = (people.Count + 1) / 2;
-        _people.Child = people.Count <= OneColumn ? Column(people, true) : W.Columns(18, Column(people.Take(half), false), Column(people.Skip(half), false));
+        if (room == Room.Large)
+        {
+            // You first, then everyone else, each with their working day on your clock.
+            var all = new Grid { VerticalAlignment = VerticalAlignment.Top };
+            var tall = Math.Min(52, (326 - 16 - 12 - 37) / (people.Count + 1.0));
+            void Put(FrameworkElement row) { row.VerticalAlignment = VerticalAlignment.Top; all.RowDefinitions.Add(new RowDefinition { Height = new GridLength(tall) }); Grid.SetRow(row, all.RowDefinitions.Count - 1); all.Children.Add(row); }
+            Put(Person("You", "", TimeZoneInfo.Local, "", shown, day, tall));
+            foreach (var p in people) Put(p.TimeZone is { } zone ? Person(p.Title, p.Name.Length > 0 ? p.City : "", zone, p.Zone, shown, day, tall) : Line(p, shown, true));
+            _people.Child = all;
+        }
+        else
+        {
+            StackPanel Column(IEnumerable<TimeZonesStore.Person> part, bool wide) => W.Stack(0, [.. part.Select(p => Line(p, shown, wide))]);
+            var half = (people.Count + 1) / 2;
+            _people.Child = people.Count <= OneColumn ? Column(people, true) : W.Columns(18, Column(people.Take(half), false), Column(people.Skip(half), false));
+        }
         _strip.Show(TimeZonesStore.Counts(zones, Store.Working, day), day, shown);
+    }
+
+    /// <summary>Large: a name, where and how far away it is, the time there, and their working hours along your day.</summary>
+    private FrameworkElement Person(string title, string city, TimeZoneInfo zone, string id, DateTime shown, TimeZonesStore.Span day, double tall)
+    {
+        var working = TimeZonesStore.IsWorking(shown, zone, id, Store.Working);
+        var you = id.Length == 0;
+        var detail = string.Join(", ", new[] { city, you ? DayClock.Date(shown, "dddd") : TimeZonesStore.Apart(shown, zone), TimeZonesStore.DayWord(TimeZonesStore.DayOffset(shown, zone)) }.Where(t => t.Length > 0));
+        var row = W.Row(title, detail, Mark.Colored(working ? Ui.Primary : Ui.Track), trailing: W.Number(DayClock.Full(shown, zone), 13.5, working ? Ui.Primary : Ui.Secondary));
+        var all = W.Stack(Math.Min(3, tall - 31), row, new HoursBar { Counts = TimeZonesStore.Counts([zone], Store.Working, day), At = day.Place(shown), Lit = working });
+        AutomationProperties.SetName(all, $"{title}, {DayClock.Full(shown, zone)}{(working ? ", working hours" : "")}");
+        return all;
     }
 
     private FrameworkElement Line(TimeZonesStore.Person p, DateTime shown, bool wide)
@@ -72,6 +119,32 @@ internal sealed class TimeZonesView : FeatureView<TimeZonesStore>
         row.Opacity = working ? 1 : 0.62;
         AutomationProperties.SetName(row, $"{p.Title}, {DayClock.Full(shown, zone)}{(working ? ", working hours" : "")}");
         return row;
+    }
+}
+
+/// <summary>One person's working hours along your day, with a mark for the time on show.</summary>
+internal sealed class HoursBar : FrameworkElement
+{
+    public int[] Counts { get; init; } = [];
+    public double At { get; init; }
+    public bool Lit { get; init; }
+
+    public HoursBar() => Height = 9;
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, step = w / Math.Max(Counts.Length, 1);
+        if (w <= 0) return;
+        dc.DrawRoundedRectangle(Ui.White(0.09), null, new Rect(0, 2, w, 5), 2.5, 2.5);
+        for (var i = 0; i < Counts.Length; i++)
+        {
+            var from = i;
+            while (i < Counts.Length && Counts[i] > 0) i++;
+            if (i > from) dc.DrawRoundedRectangle(Ui.White(Lit ? 0.72 : 0.34), null, new Rect(from * step, 2, (i - from) * step, 5), 2.5, 2.5);
+        }
+        var x = Math.Clamp(w * At - 1.25, 0, w - 2.5);
+        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), null, new Rect(x - 1, 0, 4.5, 9), 2.25, 2.25);
+        dc.DrawRoundedRectangle(Ui.Primary, null, new Rect(x, 0, 2.5, 9), 1.25, 1.25);
     }
 }
 

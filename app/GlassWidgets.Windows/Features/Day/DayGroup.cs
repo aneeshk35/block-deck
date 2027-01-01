@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using GlassWidgets.Features.Day;
 using Microsoft.Win32;
 
@@ -129,6 +130,93 @@ internal static class DayUi
     /// <summary>Makes content smaller when it's too wide, instead of cutting it.</summary>
     public static Viewbox Shrink(UIElement e, HorizontalAlignment side = HorizontalAlignment.Left) =>
         new() { Child = e, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Center };
+
+    // ---- The three shapes
+
+    /// <summary>The big value of a shape. Its line is only as tall as the digits need, so it sits close to what's around it.</summary>
+    public static TextBlock Big(string text, double size, Brush? color = null, FontWeight? weight = null)
+    {
+        var t = Ui.Text(text, size, color, weight ?? FontWeights.Light, Ui.Display);
+        t.LineHeight = Math.Ceiling(size * 1.14);
+        t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        return t;
+    }
+
+    /// <summary>A hairline between the parts of a large widget, with the same room above and below it.</summary>
+    public static Border Hair(double around = 12) => new() { Height = 1 + around * 2, Child = new Border { Height = 1, Background = Ui.White(0.1), VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true } };
+
+    /// <summary>The name of a part of a large widget, with something short at its right.</summary>
+    public static FrameworkElement Section(string title, params UIElement?[] right)
+    {
+        var s = W.Split(Ui.Text(title, 11, Ui.Secondary, FontWeights.SemiBold), right);
+        s.Height = 16;
+        return s;
+    }
+
+    /// <summary>A small name with its value under it.</summary>
+    public static StackPanel Fact(string name, string value) => W.Stack(1, W.Quiet(name), Ui.Text(value, 13, null, FontWeights.SemiBold, Ui.Display));
+
+    /// <summary>A round button with an icon, for the one thing a widget does.</summary>
+    public static Button Round(string icon, string tip, Action onClick, double size = 34, bool prominent = false)
+    {
+        var circle = new Grid { Width = size, Height = size, Children = { W.Dot(prominent ? Ui.White(0.9) : Ui.Chip, size), Icons.Make(icon, size * 0.38, prominent ? Ui.Ink : Ui.Primary) } };
+        var b = W.Flat(circle, onClick, tip);
+        b.ToolTip = tip;
+        (b.HorizontalAlignment, b.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        return b;
+    }
+
+    /// <summary>What a widget says when it has nothing to show, in any shape: small only has room for `title` and the button.</summary>
+    public static FrameworkElement Ask(Room room, string icon, string title, string? detail = null, string? button = null, Action? onClick = null)
+    {
+        var chip = button == null ? null : W.Chip(button, onClick ?? (() => { }), prominent: true);
+        TextBlock Words(string text, double size, Brush color, int lines, bool strong = false)
+        {
+            var t = W.Wrapped(text, size, color, lines);
+            if (strong) t.FontWeight = FontWeights.SemiBold;
+            if (room == Room.Large) t.TextAlignment = TextAlignment.Center;
+            return t;
+        }
+        if (room == Room.Small)
+        {
+            var few = W.Stack(10, Words(title, 13, Ui.Primary, 4, true), chip);
+            few.VerticalAlignment = VerticalAlignment.Bottom;
+            return few;
+        }
+        if (room == Room.Medium)
+        {
+            var mark = Icons.Make(icon, 30, Ui.Secondary);
+            (mark.Width, mark.VerticalAlignment, mark.Margin) = (34, VerticalAlignment.Center, new Thickness(4, 0, 18, 0));
+            var text = W.Stack(3, Words(title, 13.5, Ui.Primary, 2, true), detail == null ? null : Words(detail, 11.5, Ui.Secondary, 3), chip);
+            if (chip != null) chip.Margin = new Thickness(0, 9, 0, 0);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            return new DockPanel { Children = { mark, text } };
+        }
+        if (chip != null)
+        {
+            (chip.Height, chip.Padding, chip.HorizontalAlignment) = (28, new Thickness(16, 0, 16, 1), HorizontalAlignment.Center);
+            ((TextBlock)chip.Content).FontSize = 12.5;
+        }
+        var all = W.Stack(7, Icons.Make(icon, 40, Ui.Secondary), Words(title, 17, Ui.Primary, 2, true), detail == null ? null : Words(detail, 12.5, Ui.Secondary, 5), chip);
+        ((FrameworkElement)all.Children[1]).Margin = new Thickness(0, 16, 0, 0);
+        if (chip != null) chip.Margin = new Thickness(0, 16, 0, 0);
+        (all.VerticalAlignment, all.MaxWidth, all.Margin) = (VerticalAlignment.Center, 250, new Thickness(0, 0, 0, 16));
+        return all;
+    }
+
+    /// <summary>As many of `rows` as fit in `height` at this width, from the first on.</summary>
+    public static List<FrameworkElement> Fitting(IEnumerable<FrameworkElement> rows, double width, double height, double gap)
+    {
+        var all = new List<FrameworkElement>();
+        foreach (var row in rows)
+        {
+            row.Measure(new Size(width, double.PositiveInfinity));
+            height -= row.DesiredSize.Height + (all.Count > 0 ? gap : 0);
+            if (height < 0) break;
+            all.Add(row);
+        }
+        return all;
+    }
 
     /// <summary>A long list in an options window, which scrolls past `most` high.</summary>
     public static UIElement Scroll(UIElement list, double most) => new ScrollViewer { Content = list, MaxHeight = most, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };

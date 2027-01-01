@@ -144,6 +144,13 @@ public sealed class TimeZonesStore : WidgetStore
 
     public static string DayWord(int offset) => offset switch { 0 => "", 1 => "tomorrow", -1 => "yesterday", > 0 => $"+{offset} days", _ => $"{offset} days" };
 
+    /// <summary>"7 h ahead", "5 h 30 min behind" or "same time", for someone next to you.</summary>
+    public static string Apart(DateTime utc, TimeZoneInfo zone, TimeZoneInfo? home = null)
+    {
+        var gap = zone.GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) - (home ?? TimeZoneInfo.Local).GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+        return gap == TimeSpan.Zero ? "same time" : $"{TimerText.Describe((int)gap.Duration().TotalSeconds)} {(gap > TimeSpan.Zero ? "ahead" : "behind")}";
+    }
+
     public sealed record Overlap(DateTime Start, DateTime End, int Count, int Total);
 
     /// <summary>How many are inside working hours at each quarter hour of the day. By the clock only, so the strip is just
