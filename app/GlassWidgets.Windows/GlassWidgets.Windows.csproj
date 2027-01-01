@@ -29,4 +29,9 @@
     <!-- Sign-in pages for AI limits and Schoolwork, shown by the Edge engine that comes with Windows. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The page of the Lantern Room widget, built by app/lantern-room. -->
+    <EmbeddedResource Include="..\lantern-room\built\*" LogicalName="lantern/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\lantern-room\stills\*-*.jpg" LogicalName="lantern/stills/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

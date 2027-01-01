@@ -73,6 +73,9 @@ internal static class Native
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint which);
+    /// <summary>Windows that belong right under a widget and follow it there, so they're never in its way. UI thread.</summary>
+    public static readonly System.Collections.Generic.HashSet<IntPtr> Companions = [];
+
     /// <summary>The window to sit right under so a widget is just above the moving wallpaper; `hwnd` itself when it's there already, null when no such wallpaper runs.</summary>
     public static IntPtr? AboveWallpaper(IntPtr hwnd)
     {
@@ -82,7 +85,7 @@ internal static class Native
         for (var above = GetWindow(w, 3); above != IntPtr.Zero; above = GetWindow(above, 3))
         {
             if (above == hwnd) return hwnd;
-            if (IsWindowVisible(above)) return above;
+            if (IsWindowVisible(above) && !Companions.Contains(above)) return above;
         }
         return null;
     }

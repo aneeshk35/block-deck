@@ -61,6 +61,22 @@ internal sealed class GlassPanel : Grid
         set => _own.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>No glass, only its shadow around it: the content is in another window right under this one.</summary>
+    public bool Hollow
+    {
+        get => _hollow;
+        set
+        {
+            _hollow = value;
+            for (var i = 1; i < _own.Children.Count; i++) _own.Children[i].Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            ClipShadow();
+        }
+    }
+    private bool _hollow;
+
+    private void ClipShadow() => _own.Clip = !_hollow ? null : new CombinedGeometry(GeometryCombineMode.Exclude,
+        new RectangleGeometry(new Rect(0, 0, Width, Height)), new RectangleGeometry(new Rect(Edge, Edge, Width - Edge * 2, Height - Edge * 2), Corner, Corner));
+
     /// <summary>What's in the glass, drawn `scale` times as big as usual.</summary>
     public void Show(FrameworkElement content, double scale = 1) { Holder.Child = content; Zoom(scale); }
 
@@ -69,6 +85,7 @@ internal sealed class GlassPanel : Grid
         (Width, Height) = (width + Edge * 2, height + Edge * 2);
         Holder.Padding = new Thickness(_padding * Math.Min(scale, 1.6));
         Zoom(scale);
+        if (_hollow) ClipShadow();
     }
 
     private void Zoom(double scale) { if (Holder.Child is FrameworkElement f) f.LayoutTransform = Math.Abs(scale - 1) < 0.001 ? Transform.Identity : new ScaleTransform(scale, scale); }

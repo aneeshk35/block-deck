@@ -57,7 +57,6 @@ internal sealed class DeskViewSelfTest : SelfTest
         {
             void Music(NowPlayingStore s) => Set(s, ("Track", track), ("Loaded", loaded), ("Unavailable", unavailable), ("Artwork", null));
             All("nowPlaying-" + name, new NowPlayingStore(true), Music, s => new NowPlayingView(s));
-            All("vinyl-" + name, new NowPlayingStore(true), Music, s => new VinylView(s), bare: true);
         }
 
         // ---- Sound

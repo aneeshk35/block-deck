@@ -26,6 +26,8 @@ public sealed record WidgetSpec(string Id, string Title, string Summary, Categor
     public bool Bare { get; init; }
     /// <summary>The content goes right up to the edge.</summary>
     public bool Edgeless => Fluid || Bare;
+    /// <summary>A picture already, so the simple look leaves it as it is.</summary>
+    public bool OneLook { get; init; }
 }
 
 public static class WidgetCatalog
@@ -47,7 +49,7 @@ public static class WidgetCatalog
         new("dropShelf", "Drop shelf", "Drop files here to send them to your other computer", Category.OtherComputer, false, Need.PairedComputer),
         new("peerStatus", "Other computer", "CPU, memory and battery of your other computer", Category.OtherComputer, false, Need.PairedComputer),
         new("nowPlaying", "Now playing", "What's playing in Spotify, your browser or any other player", Category.Everyday, true),
-        new("vinyl", "Vinyl player", "A turntable that plays along with Spotify or any other player", Category.Everyday, true) { Fluid = true },
+        new("lanternRoom", "Lantern Room", "A 3D room with a turntable that plays along with Spotify or any other player", Category.Everyday, true) { Fluid = true, OneLook = true },
         new("quickCapture", "Quick capture", "Type a thought and press Enter", Category.Everyday, true),
         new("aiLimits", "AI limits", "How much of your AI usage is left, and when it resets", Category.Ai, true, Need.SignIn),
         new("approvalInbox", "Approval Inbox", "Agents waiting on you, with allow and deny", Category.Ai, true, Need.Tool(CommandTool.Claude), Need.AgentHook),

@@ -62,7 +62,7 @@ internal static class Icons
     public static string Of(string kind) => kind switch
     {
         "aiMonitor" => "robot", "aiLimits" => "gauge", "tasks" => "checklist", "vitals" => "chip", "network" => "network", "batteries" => "battery",
-        "clipboard" => "paste", "dropShelf" => "upload", "peerStatus" => "devices", "nowPlaying" => "music", "vinyl" => "record", "quickCapture" => "edit",
+        "clipboard" => "paste", "dropShelf" => "upload", "peerStatus" => "devices", "nowPlaying" => "music", "lanternRoom" => "record", "quickCapture" => "edit",
         "approvalInbox" => "shield", "doneNeedsReview" => "eye", "agentPlan" => "list", "contextGauge" => "gauge", "cacheCountdown" => "stopwatch", "aiSpend" => "card",
         "runawayAlarm" => "warning", "quickLaunch" => "send", "promptQueue" => "play", "promptShelf" => "library", "sessionFinder" => "search", "agentKeepAwake" => "sun",
         "mcpHealth" => "plug", "agentJanitor" => "trash", "liveDiff" => "code", "processKiller" => "bolt", "pullRequests" => "branch", "ciRadar" => "sync",

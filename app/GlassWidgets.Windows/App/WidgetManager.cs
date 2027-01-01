@@ -595,7 +595,7 @@ internal sealed class WidgetManager : IDisposable
         if (w.Feature.Options != null) { Add($"{w.Feature.Spec.Title} options…", () => OptionsWindow.Show(w.Feature)); items.Add(new Separator()); }
         items.Add(new MenuItem { Header = SizeRow(w), StaysOpenOnClick = true, Focusable = false });
         items.Add(new Separator());
-        if (!w.Feature.Spec.Bare) Add(w.Simple ? "Show details" : "Make this one simple", () => SetSimple(kind, !w.Simple));
+        if (w.Feature.Spec is { Bare: false, OneLook: false }) Add(w.Simple ? "Show details" : "Make this one simple", () => SetSimple(kind, !w.Simple));
         Add(Settings.SimpleLook ? "Detailed look for all" : "Simple look for all", () => SetSimpleLook(!Settings.SimpleLook));
         items.Add(new Separator());
         Add("Clean Up", () => Arrange(Arrangement.Nearest));
