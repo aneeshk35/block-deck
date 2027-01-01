@@ -99,13 +99,16 @@ BlockDeck.exe --toggle
 ## Memory
 
 Measured on one PC: about 120 MB for the app with eight widgets, and about 210 MB more for the
-program that draws a moving look. Yours will differ with the size of your screens, the look and the widgets.
+program that draws a moving look. The Lantern Room widget adds about 150 MB while music plays and its room can be seen, and
+nothing once it's put away. Yours will differ with the size of your screens, the look and the widgets.
 
 ## Privacy
 
 BlockDeck has no account, no ads and no tracking, and the looks, rain and Hide all work without the internet. Some widgets
 go online for what they show, such as the weather or the status of a service, and only while you have them on. What each one
 contacts is listed in the [Glass Widgets privacy page](https://github.com/aneeshk35/glass-widgets/blob/main/docs/PRIVACY-WINDOWS.md).
+The Lantern Room isn't on that page: for the words on its wall it sends the title, artist, album and length of the song to
+[LRCLIB](https://lrclib.net/). Its options turn that off.
 BlockDeck's status file holds the names of your looks and where BlockDeck is. It stays on your PC.
 
 ## Update it

@@ -33,7 +33,7 @@ internal sealed class AppSettings
     /// <summary>What another version, or the other of Glass Widgets and BlockDeck, keeps in the same file. Written back as it was.</summary>
     [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Others { get; set; }
 
-    public bool IsSimple(string kind) => LookOverrides.TryGetValue(kind, out var simple) ? simple : SimpleLook;
+    public bool IsSimple(string kind) => WidgetCatalog.Find(kind) is not { OneLook: true } && (LookOverrides.TryGetValue(kind, out var simple) ? simple : SimpleLook);
 
     public void SetSimple(string kind, bool simple)
     {
@@ -57,6 +57,7 @@ internal sealed class AppSettings
     /// <summary>Version 0.1 had three widgets under other names, and saved places with the soft edge included.</summary>
     private AppSettings Upgraded()
     {
+        Renamed("vinyl", "lanternRoom");
         if (Version >= 2) return this;
         static string Now(string old) => old switch { "drop" => "dropShelf", "status" => "peerStatus", _ => old };
         Enabled = [.. Enabled.Select(Now).Distinct()];
@@ -64,6 +65,23 @@ internal sealed class AppSettings
         Version = 2;
         Save();
         return this;
+    }
+
+    /// <summary>
+    /// A widget that took another's place gets its spot and size. Only when the old one was on: Glass Widgets may still
+    /// have it, and what it saved for a widget that's off is its own business.
+    /// </summary>
+    private void Renamed(string old, string now)
+    {
+        if (!Enabled.Contains(old)) return;
+        Enabled = [.. Enabled.Select(k => k == old ? now : k).Distinct()];
+        // Where it was seen last comes first: each look had a place of its own.
+        foreach (var key in IsSimple(old) ? new[] { "simple." + old, old } : [old, "simple." + old])
+        {
+            if (Positions.Remove(key, out var place)) Positions.TryAdd(now, place);
+            if (Sizes.Remove(key, out var size)) Sizes.TryAdd(now, size);
+        }
+        LookOverrides.Remove(old);
     }
 
     /// <summary>

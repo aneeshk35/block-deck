@@ -25,6 +25,14 @@ internal sealed class AppSettingsSelfTest : SelfTest
         Read("""{"Version":2,"Sizes":{"clock":[8,6]},"Later":{"a":[1,"x"]}}""").Save();
         var kept = File.ReadAllText(path).Replace(" ", "").Replace("\r", "").Replace("\n", "");
         Check(kept.Contains("\"Sizes\":{\"clock\":[8,6]}") && kept.Contains("\"Later\":{\"a\":[1,\"x\"]}"), "what other versions saved stays");
+        var vinyl = Read("""{"Version":2,"Enabled":["clock","vinyl"],"Positions":{"vinyl":[10,20],"simple.vinyl":[3,4]},"Sizes":{"vinyl":[8,8]},"LookOverrides":{"vinyl":true}}""");
+        Equal(vinyl.Enabled, ["clock", "lanternRoom"], "the vinyl player became the Lantern Room");
+        Check(vinyl.Positions["lanternRoom"] is [3, 4] && vinyl.Sizes["lanternRoom"] is [8, 8], "in the place it was seen in");
+        Check(vinyl.Positions.Count == 1 && vinyl.Sizes.Count == 1 && vinyl.LookOverrides.Count == 0, "and nothing of it is left");
+        Check(!Read("""{"Version":2,"SimpleLook":true}""").IsSimple("lanternRoom"), "the room is the room in the simple look too");
+        var both = Read("""{"Version":2,"Enabled":["lanternRoom","vinyl"],"Positions":{"vinyl":[10,20],"lanternRoom":[1,2]}}""");
+        Check(both.Enabled.Count == 1 && both.Positions["lanternRoom"] is [1, 2], "the room's own place wins");
+        Check(Read("""{"Version":2,"Enabled":["clock"],"Positions":{"vinyl":[10,20]}}""").Positions.ContainsKey("vinyl"), "one that's off stays as the other app saved it");
         Check(Read("{ not json").Enabled.Count > 0 && File.Exists(path + ".bad"), "a broken file is kept aside");
 
         File.Delete(path);

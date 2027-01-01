@@ -1,0 +1,20 @@
+{
+  "name": "lantern-room-widget",
+  "version": "1.0.0",
+  "description": "The Lantern Room's 3D room as a BlockDeck widget",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "stills": "node stills.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "6.0.2",
+    "@fontsource/newsreader": "6.0.3",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "three": "0.188.0",
+    "typescript": "7.1.2"
+  }
+}

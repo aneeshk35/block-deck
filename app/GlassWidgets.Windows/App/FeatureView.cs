@@ -59,6 +59,9 @@ internal abstract class FeatureView : ContentControl
         return _room == Room.Medium ? W.Columns(16, Build(), new Grid { Children = { glance } }) : Build();
     }
 
+    /// <summary>A click on it on the desktop that wasn't the start of a drag, and not on a button.</summary>
+    public virtual void Clicked() { }
+
     /// <summary>The widget's id, when it's drawn as a widget and not as a part of something.</summary>
     public string Kind { get; set; } = "";
     /// <summary>Redraw this often by itself, for countdowns. Read again after every redraw; null for never.</summary>

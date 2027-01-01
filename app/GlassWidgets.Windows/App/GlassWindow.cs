@@ -158,7 +158,7 @@ internal sealed class GlassWindow : Window
             try { DragMove(); } catch (InvalidOperationException) { }
         }
         if (Math.Abs(Left - left) > 2 || Math.Abs(Top - top) > 2) m?.Settle(this);
-        else { (Left, Top) = (left, top); if (Simple) m?.TogglePeek(this); }
+        else { (Left, Top) = (left, top); if (Simple) m?.TogglePeek(this); else (Glance as FeatureView)?.Clicked(); }
     }
 
     // ---- Under everything else

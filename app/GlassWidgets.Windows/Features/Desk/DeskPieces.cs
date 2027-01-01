@@ -13,15 +13,14 @@ namespace GlassWidgets.Windows.Features.Desk;
 
 internal sealed class DeskGroup : IFeatureGroup
 {
-    /// <summary>The vinyl player and Now playing show the same song, so they listen together.</summary>
+    /// <summary>The Lantern Room and Now playing show the same song, so they listen together.</summary>
     private static NowPlayingStore? _music;
-    private static NowPlayingStore Music(bool sample) => sample ? new NowPlayingStore(true) : _music ??= new NowPlayingStore(false);
+    public static NowPlayingStore Music(bool sample) => sample ? new NowPlayingStore(true) : _music ??= new NowPlayingStore(false);
 
     public IEnumerable<Feature> Features { get; } =
     [
         Feature.Of("batteries", s => new BatteriesStore(s), s => new BatteriesView(s)),
         Feature.Of("nowPlaying", Music, s => new NowPlayingView(s)),
-        Feature.Of("vinyl", Music, s => new VinylView(s), VinylView.Options),
         Feature.Of("screenshots", s => new ScreenshotsStore(s), s => new ScreenshotsView(s), ScreenshotsView.Options),
         Feature.Of("clipHistory", s => new ClipHistoryStore(s), s => new ClipHistoryView(s), ClipHistoryView.Options),
         Feature.Of("audioSwitcher", s => new AudioSwitcherStore(s), s => new AudioSwitcherView(s)),

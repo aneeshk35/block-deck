@@ -63,7 +63,13 @@ The app, its icon and the moving parts of every look (`look.hlsl`) were made for
 The pictures in [docs/pictures](docs/pictures) are drawn by the app itself and show only looks made
 for BlockDeck, with sample data in the widgets.
 
+The Lantern Room widget is the room of **Lantern Room**, a 3D listening room by the same author, in a small version that
+plays along. Its source is in [app/lantern-room](app/lantern-room).
+
 ## Services
+
+The words on the wall of the Lantern Room come from [LRCLIB](https://lrclib.net/), a free collection of song words. They
+belong to those who wrote them.
 
 The Weather widget shows weather data by [Open-Meteo.com](https://open-meteo.com/), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for non-commercial use.
@@ -85,6 +91,14 @@ listed in the [notices of .NET](https://github.com/dotnet/runtime/blob/main/THIR
 > WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 > ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+**three.js**, which draws the Lantern Room widget. Copyright (c) 2010-2026 three.js authors. MIT License, with the same
+words as above.
+
+**Newsreader** and **Inter**, the letters on the wall of the Lantern Room. Copyright 2020 The Newsreader Project Authors
+(https://github.com/productiontype/Newsreader) and Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter).
+Both under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/); the files in
+[app/lantern-room/built](app/lantern-room/built) are the unchanged Latin parts as packed by [Fontsource](https://fontsource.org).
 
 **Microsoft Edge WebView2 SDK.**
 

@@ -18,12 +18,13 @@ namespace GlassWidgets.Windows;
 ///   --widget-sheet dir [kinds]       both looks of every widget as pictures
 ///   --window-preview dir             every page of the app window as a picture
 ///   --smoke dir [seconds]            the real app with every widget on, for a while, then a picture of the screen
+///   --lantern-test dir [shapes]      the Lantern Room's real room for a minute, with what it costs (see LanternTest)
 ///   --desktop-test dir               widgets between the wallpaper and other windows, with a real mouse (see DesktopTest)
 /// Each writes report.txt in dir and ends with 0 when nothing went wrong.
 /// </summary>
 internal static class Offscreen
 {
-    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--window-preview", "--smoke", "--desktop-test", "--resize-test"];
+    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--window-preview", "--smoke", "--desktop-test", "--resize-test", "--lantern-test"];
     public static bool Handles(string[] args) => Modes.Contains(args[0]);
 
     private static readonly StringBuilder Report = new();
@@ -48,6 +49,7 @@ internal static class Offscreen
         if (args[0] == "--smoke") Smoke(app, dir, args.Length > 2 && int.TryParse(args[2], out var s) ? s : 20);
         else if (args[0] == "--desktop-test") Desktop(app, dir);
         else if (args[0] == "--resize-test") Resizing(app);
+        else if (args[0] == "--lantern-test") Lantern(app, dir, args.Skip(2).ToArray());
         else
         {
             app.Prepare();
@@ -235,10 +237,27 @@ internal static class Offscreen
         app.Run();
     }
 
+    private static void Lantern(App app, string dir, string[] shapes)
+    {
+        // The test makes its own widget, so none of the app's.
+        App.LooksOnly = true;
+        app.Startup += (_, _) =>
+        {
+            async void Go()
+            {
+                try { await Features.Lantern.LanternTest.Run(dir, shapes, Say, Problem); }
+                catch (Exception e) { Problem(e.ToString()); }
+                app.Shutdown();
+            }
+            app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Go);
+        };
+        app.Run();
+    }
+
     /// <summary>Real widgets on the real screens through every size, without touching the mouse.</summary>
     private static void Resizing(App app)
     {
-        string[] kinds = ["clock", "vitals", "network", "nowPlaying", "vinyl", "quickCapture", "aiMonitor", "focusSession"];
+        string[] kinds = ["clock", "vitals", "network", "nowPlaying", "lanternRoom", "quickCapture", "aiMonitor", "focusSession"];
         new AppSettings { Version = 2, Welcomed = true, Enabled = [.. kinds] }.Save();
         app.Startup += (_, _) =>
         {
@@ -318,7 +337,7 @@ internal static class Offscreen
         await Task.Delay(700);
         Good("usual again");
         // The corner, dragged with a made-up pointer.
-        foreach (var (kind, dx, dy) in new[] { ("clock", 90, 90), ("clock", 210, 10), ("nowPlaying", 200, 90), ("vinyl", -190, 0), ("vinyl", 190, 190), ("clock", -400, -400) })
+        foreach (var (kind, dx, dy) in new[] { ("clock", 90, 90), ("clock", 210, 10), ("nowPlaying", 200, 90), ("lanternRoom", -190, 0), ("lanternRoom", 190, 190), ("clock", -400, -400) })
         {
             var w = Shown().First(x => x.Feature.Kind == kind);
             var (before, grip) = (w.Span, w.GripForTest);

@@ -54,7 +54,7 @@ internal sealed class NowPlayingStore : WidgetStore
     /// <summary>The song Artwork belongs to. UI thread.</summary>
     private string _artKeyShown = "";
 
-    public NowPlayingStore(bool sample) : base(sample, "nowPlaying", "vinyl")
+    public NowPlayingStore(bool sample) : base(sample, "nowPlaying", "lanternRoom")
     {
         if (!sample) return;
         Track = new MediaTrack("Spotify.exe", "Paper Lanterns", "The Night Ferries", "Harbour Lights", 214, 86, true, 1, DateTime.UtcNow);
@@ -238,6 +238,9 @@ internal sealed class NowPlayingStore : WidgetStore
         if (Interlocked.Exchange(ref _soon, 1) == 1) return;
         _ = Task.Delay(200).ContinueWith(_ => { _soon = 0; RefreshNow(); }, TaskScheduler.Default);
     }
+
+    /// <summary>For tests: a song that nobody plays. The store must not be started.</summary>
+    internal void Pretend(MediaTrack? track, ImageSource? art) => Publish(() => (Track, Artwork, Loaded) = (track, art, true));
 
     // ---- Buttons. UI thread.
 
